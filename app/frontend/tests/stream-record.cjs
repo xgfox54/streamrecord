@@ -111,7 +111,7 @@ const note=(id='S000001',quote='예산 300만원을 확정한다.')=>({summary:'
  });
  let snapshot=null;let requests=0;
  const opts={rows:[{text:'예산 300만원을 확정한다.',audio_start_time:1}],title:'시험',glossary:'',modelKey:'local:test',generate:async()=>{requests++;return JSON.stringify(note());},progress:()=>{},cancelled:()=>false,checkpoint:null,save:async value=>{snapshot=copy(value);}};
- await test('Array summaries cannot become completed minutes or checkpoints',async()=>{let generated=0;let saved=0;const malformed={...note(),summary:['예산을 논의했다.']};await assert.rejects(()=>structured.createStructuredMinutes({...opts,generate:async()=>{generated++;return JSON.stringify(malformed);},save:async()=>{saved++;}}),/Expected string, received array/);assert.equal(generated,2);assert.equal(saved,0);});
+ await test('Array summaries cannot become completed minutes or checkpoints',async()=>{let generated=0;let saved=0;const malformed={...note(),summary:['예산을 논의했다.']};await assert.rejects(()=>structured.createStructuredMinutes({...opts,generate:async()=>{generated++;return JSON.stringify(malformed);},save:async()=>{saved++;}}),/expected string, received array/i);assert.equal(generated,2);assert.equal(saved,0);});
  await test('Structured summary persists a resumable checkpoint',async()=>{const value=await structured.createStructuredMinutes(opts);assert.ok(value.includes('확정 결정사항'));assert.equal(requests,1);assert.ok(snapshot.key);});
  await test('Invalid evidence is repaired with validation feedback rather than repeating the same request',async()=>{const prompts=[];await structured.createStructuredMinutes({...opts,generate:async prompt=>{prompts.push(prompt);return JSON.stringify(prompts.length===1?note('S000001','예산 900만원'):note());},save:async()=>{}});assert.equal(prompts.length,2);assert.notEqual(prompts[0],prompts[1]);assert.match(prompts[1],/검증 결과/);assert.match(prompts[1],/연속 문자열/);});
  await test('Later chunk failure preserves earlier checkpoints and resumes only unfinished chunks',async()=>{const rows=Array.from({length:30},(_,i)=>({text:`발언 ${i+1}: `+'검토할 사항입니다. '.repeat(30),audio_start_time:i*120}));const groups=structured.groupSources(structured.sourceParts(rows));let checkpoint=null;let generated=0;const good={summary:'사항을 검토했습니다.',decisions:[],proposals:[],actions:[],numbers:[],open_questions:[]};await assert.rejects(()=>structured.createStructuredMinutes({...opts,rows,generate:async()=>{generated++;if(generated>2)throw new Error('연결 끊김');return JSON.stringify(good);},save:async value=>{checkpoint=copy(value);}}),/앞선 2개 묶음/);assert.equal(Object.keys(checkpoint.notes).length,2);let resumed=0;const result=await structured.createStructuredMinutes({...opts,rows,checkpoint,generate:async()=>{resumed++;return JSON.stringify(good);},save:async value=>{checkpoint=copy(value);}});assert.equal(resumed,groups.length-2);assert.match(result,/모든 구간 처리 완료/);assert.equal(rows.length,30);});
@@ -239,6 +239,67 @@ const note=(id='S000001',quote='예산 300만원을 확정한다.')=>({summary:'
   const rows=[{text:'original',audio_start_time:1,audio_end_time:2}];
   assert.throws(()=>liveSpeakers.mergeLiveSpeakers(rows,liveWindow(0,0,30,[{start:1,end:45,speaker:1}]),null),/exceed/);
   assert.equal(rows[0].text,'original');assert.equal(rows[0].speaker_assignment,undefined);
+ });
+ await test('Voice groups number more than eight participants and ignore boundary spill-over',()=>{
+  const turns=[];const rows=[];
+  for(let i=0;i<12;i++){turns.push({start:i*10,end:i*10+9.6,group:i+1});rows.push({text:'발언 '+(i+1),audio_start_time:i*10,audio_end_time:i*10+10});}
+  const result={modelId:'Nemotron',modelRevision:'r',engineRevision:'e',audioSha256:'b'.repeat(64),segments:[{start:0,end:119,speaker:1}],voiceGroups:{method:'stream-record-voice-groups-v1',modelId:'wespeaker',distance:0.18,turns,groups:turns.map(t=>({id:t.group,seconds:9.6,turns:1,described:1,suggestions:[],sameFaceAs:[]})),faces:null}};
+  const assigned=speakers.assignSpeakers(rows,result,130);
+  assert.deepEqual(assigned.map(row=>speakers.speakerNumbers(row)[0]),[1,2,3,4,5,6,7,8,9,10,11,12]);
+  assert.ok(assigned.every(row=>speakers.speakerNumbers(row).length===1),'0.4-second spill into the next sentence is not a second speaker');
+  assert.equal(assigned[11].speaker_assignment.modelId,'stream-record-voice-groups-v1');
+  assert.deepEqual(copy(speakers.speakersInRange([{start:0,end:4,speaker:1},{start:3.2,end:10,speaker:2}],0,4)),[1,2]);
+  assert.deepEqual(copy(speakers.speakersInRange([{start:0,end:4,speaker:1},{start:3.8,end:10,speaker:2}],0,4)),[1]);
+ });
+ await test('Participant names survive a new analysis and merging keeps the original text',()=>{
+  const unit=v=>{const n=Math.hypot(...v);return v.map(x=>x/n);};
+  const voice=i=>unit(Array.from({length:256},(_,k)=>k===i?1:0.01));
+  const result=groups=>({modelId:'Nemotron',modelRevision:'r',engineRevision:'e',audioSha256:'c'.repeat(64),segments:[],voiceGroups:{method:'stream-record-voice-groups-v1',modelId:'wespeaker',distance:0.18,turns:[],groups,faces:null}});
+  const first=speakers.buildParticipants(result([{id:1,seconds:30,turns:3,described:3,voice:voice(0),suggestions:[],sameFaceAs:[]},{id:2,seconds:20,turns:2,described:2,voice:voice(1),suggestions:[],sameFaceAs:[]}]),null,new Date(0));
+  const named={...first,groups:first.groups.map(g=>g.id===2?{...g,name:'홍길동',role:'위원',source:'manual'}:g)};
+  // The second analysis numbers the voices the other way round; the name follows the voice, not the number.
+  const second=speakers.buildParticipants(result([{id:1,seconds:20,turns:2,described:2,voice:voice(1),suggestions:[],sameFaceAs:[]},{id:2,seconds:30,turns:3,described:3,voice:voice(0),suggestions:[],sameFaceAs:[]}]),named,new Date(0));
+  assert.equal(second.groups[0].name,'홍길동');assert.equal(second.groups[1].name,undefined);
+  assert.equal(speakers.participantLabel(1,second),'홍길동 위원');assert.equal(speakers.participantLabel(2,second),'참여자2');
+  const otherAudio=speakers.buildParticipants({...result([{id:1,seconds:20,turns:2,described:2,voice:voice(1),suggestions:[],sameFaceAs:[]}]),audioSha256:'d'.repeat(64)},named);
+  assert.equal(otherAudio.groups[0].name,undefined,'names stay with the audio they were given for');
+  const rows=[{text:'가',audio_start_time:0,speaker_assignment:{sourceText:'가',audioSha256:'c'.repeat(64),modelId:'m',speakers:[2]}},{text:'나',audio_start_time:1,speaker_assignment:{sourceText:'나',audioSha256:'c'.repeat(64),modelId:'m',speakers:[1,2]}}];
+  const merged=speakers.mergeParticipant(rows,second,2,1);
+  assert.deepEqual(merged.rows.map(r=>copy(speakers.speakerNumbers(r))),[[1],[1]]);
+  assert.deepEqual(merged.rows.map(r=>r.text),['가','나']);
+  assert.equal(merged.participants.groups.find(g=>g.id===2).mergedInto,1);
+  assert.throws(()=>speakers.mergeParticipant(rows,second,1,1),/합칠/);
+ });
+ const names=load('speaker-names');
+ await test('Name suggestions come from self-introductions and calls, not from mentions',()=>{
+  const row=(text,speaker,i)=>({text,audio_start_time:i*5,audio_end_time:i*5+5,speaker_assignment:{sourceText:text,audioSha256:'e'.repeat(64),modelId:'m',speakers:[speaker]}});
+  const rows=[
+   row('다음은 질의하실 위원님 질의해 주시기 바랍니다. 송창권 위원님 질의해 주시기 바랍니다.',1,0),
+   row('제주시 외도동 지역구의 송창권 위원입니다.',2,1),
+   row('조상범 안전건강실장님 답변해 주시기 바랍니다.',2,2),
+   row('안전건강실장 조상범입니다.',3,3),
+   row('아까 송창권 위원께서 말씀하신 내용은 검토하겠습니다.',3,4),
+   row('네, 송창권 위원입니다. 추가 질의하겠습니다.',2,5),
+  ];
+  const suggestions=names.nameSuggestions(rows);
+  const byParticipant=Object.fromEntries(suggestions.map(s=>[s.participant,s]));
+  assert.equal(byParticipant[2].name,'송창권');assert.equal(byParticipant[2].strong,true);assert.ok(byParticipant[2].count>=2);
+  assert.equal(byParticipant[3].name,'조상범');assert.ok(byParticipant[3].evidence.some(e=>e.kind==='self'));
+  assert.equal(byParticipant[1],undefined,'the chair who only calls names gets no name');
+  assert.ok(!suggestions.some(s=>s.participant===3&&s.name==='송창권'),'a mention by another speaker is not evidence');
+  assert.deepEqual(copy(names.nameSuggestions([row('여러분 위원입니다.',1,0)])),[]);
+ });
+ await test('Minutes prompts carry only names the user confirmed',async()=>{
+  const minutesModule=load('structured-minutes');
+  const rows=[{text:'예산을 확정합니다.',audio_start_time:0,audio_end_time:3},{text:'다음 회의에서 다시 논의합니다.',audio_start_time:3,audio_end_time:6}];
+  const parts=minutesModule.sourceParts(rows,row=>row.audio_start_time===0?'홍길동 [위원장]':undefined);
+  assert.equal(parts[0].speaker,'홍길동  위원장');assert.equal(parts[1].speaker,undefined);
+  assert.deepEqual(copy(minutesModule.sourceParts(rows).map(part=>Object.keys(part))),[['id','time','text'],['id','time','text']],'without names the source parts are unchanged');
+  let prompt='';
+  const note=JSON.stringify({summary:'예산 확정',decisions:[{text:'예산 확정',source_id:'S000001',quote:'예산을 확정합니다.',owner:null,due:null}],proposals:[],actions:[],numbers:[],open_questions:[]});
+  await minutesModule.createStructuredMinutes({rows,speakerOf:row=>row.audio_start_time===0?'홍길동 위원장':undefined,title:'회의',modelKey:'test',generate:async text=>{prompt=text;return note;},progress:()=>{},cancelled:()=>false,checkpoint:null,save:async()=>{}});
+  assert.ok(prompt.includes('[S000001][00:00:00][발언: 홍길동 위원장] 예산을 확정합니다.'));
+  assert.ok(prompt.includes('[S000002][00:00:03] 다음 회의에서'));
  });
  const report={passed,failed:0,executedAt:new Date().toISOString(),scope:'Offline mocked regression tests; no microphone, GPU, network or real inference.',results};
  const reports=path.join(root,'test-results');fs.mkdirSync(reports,{recursive:true});fs.writeFileSync(path.join(reports,'stream-record.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));

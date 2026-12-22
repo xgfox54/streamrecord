@@ -21,6 +21,7 @@ pub fn find_ffmpeg_path() -> Option<PathBuf> {
     FFMPEG_PATH.as_ref().map(|p| p.clone())
 }
 
+#[allow(unreachable_code)]
 fn find_ffmpeg_path_internal() -> Option<PathBuf> {
     #[cfg(feature = "review-isolation")]
     { return crate::review_paths::bundled_binary(EXECUTABLE_NAME).ok(); }
@@ -37,6 +38,15 @@ fn find_ffmpeg_path_internal() -> Option<PathBuf> {
                 return Some(bundled);
             }
         }
+    }
+
+    // Release builds on Windows run only the FFmpeg installed next to the application. A copy on PATH or in the
+    // working directory could be any program, and the runtime download below is not pinned (security review,
+    // 2026-12-23). Development builds and tests keep the fallbacks.
+    #[cfg(all(windows, not(debug_assertions), not(test)))]
+    {
+        error!("Bundled ffmpeg.exe is missing next to the application");
+        return None;
     }
 
     // ============================================================

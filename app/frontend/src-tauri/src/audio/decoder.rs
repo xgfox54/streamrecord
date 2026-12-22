@@ -330,6 +330,9 @@ fn convert_to_wav_with_ffmpeg(
     let mut command = Command::new(&ffmpeg_path);
     command
         .args([
+            "-nostdin",
+            "-protocol_whitelist",
+            "file,pipe",
             "-i",
             input_str,
             "-vn", // Strip video tracks

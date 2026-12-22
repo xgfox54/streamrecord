@@ -88,3 +88,8 @@
   .theme .header { flex-wrap:wrap; gap:0.5rem 1rem; }
   .theme .header > :first-child { flex-basis:100%; }
 }
+/* v0.9.0: one speaker's consecutive sentences read as one turn, marked by the participant colour. */
+.theme .reader article[data-speaker-run] { padding-inline-start:16px; border-inline-start:4px solid var(--sr-speaker-color, transparent); }
+.theme .reader article[data-speaker-run=continue] { padding-top:10px; }
+.theme .reader article:has(+ article[data-speaker-run=continue]) { border-bottom-color:transparent; padding-bottom:10px; }
+@media (forced-colors: active) { .theme .reader article[data-speaker-run] { border-inline-start-color:CanvasText; } }

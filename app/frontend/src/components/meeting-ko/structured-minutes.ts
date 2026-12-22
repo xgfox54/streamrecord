@@ -6,7 +6,8 @@ const factSchema=z.object({text:z.string().min(1),source_id:z.string().min(1),qu
 const noteSchema=z.object({summary:z.string().min(1),decisions:z.array(factSchema),proposals:z.array(factSchema),actions:z.array(factSchema),numbers:z.array(factSchema),open_questions:z.array(factSchema),unverified:z.number().int().nonnegative().optional()});
 export type StructuredNote=z.infer<typeof noteSchema>;
 export type SummaryCheckpoint={key:string;notes:Record<string,StructuredNote>};
-export type SourcePart={id:string;time:string;text:string};
+/** speaker: a participant name the user confirmed for this sentence; never inferred. */
+export type SourcePart={id:string;time:string;text:string;speaker?:string};
 const normal=(s:string)=>s.replace(/\s+/g,' ').trim();
 const clean=(s:string)=>s.replace(/\\/g,'\\\\').replace(/[\r\n]+/g,' ').replace(/([`*_{}\[\]<>#|])/g,'\\$1');
 function summaryMarkdown(text:string):string{
@@ -52,11 +53,12 @@ export function locateQuote(quote:string,text:string):string|null{
   const span=t.slice(previousStart[end],end).join('').trim();
   return span&&digits(span)===digits(wanted)?span:null;
 }
-export function sourceParts(rows:readonly TranscriptRow[]):SourcePart[]{
+export function sourceParts(rows:readonly TranscriptRow[],speakerOf?:(row:TranscriptRow)=>string|undefined):SourcePart[]{
   const out:SourcePart[]=[];
   rows.forEach((row,index)=>{
     if(row.is_partial || !reviewText(row).trim())return;
-    splitText(reviewText(row),1800).forEach((text,part)=>out.push({id:`S${String(index+1).padStart(6,'0')}${part?`p${part+1}`:''}`,time:rowTime(row),text}));
+    const speaker=speakerOf?.(row)?.replace(/[\[\]\r\n]/g,' ').trim().slice(0,60);
+    splitText(reviewText(row),1800).forEach((text,part)=>out.push({id:`S${String(index+1).padStart(6,'0')}${part?`p${part+1}`:''}`,time:rowTime(row),text,...(speaker?{speaker}:{})}));
   });
   return out;
 }
@@ -124,9 +126,9 @@ export function renderMinutes(notes:readonly StructuredNote[],parts:readonly Sou
   out.push('','---','받아쓰기 원문은 별도로 보존됩니다. 안건 통합·사실 확정·참여자 식별을 자동 완료한 결과가 아닙니다.');
   return out.join('\n');
 }
-export async function createStructuredMinutes(options:{rows:readonly TranscriptRow[];title:string;modelKey:string;generate:(text:string)=>Promise<string>;progress:(message:string)=>void;workProgress?:(event:MinutesWorkEvent)=>void;cancelled:()=>boolean;checkpoint:SummaryCheckpoint|null;save:(value:SummaryCheckpoint)=>Promise<void>}):Promise<string>{
+export async function createStructuredMinutes(options:{rows:readonly TranscriptRow[];speakerOf?:(row:TranscriptRow)=>string|undefined;title:string;modelKey:string;generate:(text:string)=>Promise<string>;progress:(message:string)=>void;workProgress?:(event:MinutesWorkEvent)=>void;cancelled:()=>boolean;checkpoint:SummaryCheckpoint|null;save:(value:SummaryCheckpoint)=>Promise<void>}):Promise<string>{
   if(options.rows.some(row=>row.is_partial&&reviewText(row).trim()))throw new Error('미확정 받아쓰기 구간이 남아 있습니다. 마지막 음성을 처리해 확정한 뒤 회의록을 만드세요. 원문은 유지됩니다.');
-  const parts=sourceParts(options.rows);if(!parts.length)throw new Error('확정된 받아쓰기 내용이 없습니다. 마지막 음성 처리가 끝났는지 확인하세요.');
+  const parts=sourceParts(options.rows,options.speakerOf);if(!parts.length)throw new Error('확정된 받아쓰기 내용이 없습니다. 마지막 음성 처리가 끝났는지 확인하세요.');
 
   const source=JSON.stringify({version:6,parts,model:options.modelKey});
   if(source.length>2_000_000)throw new Error('받아쓰기 내용이 너무 큽니다. 회의를 나누어 처리하세요.');
@@ -168,7 +170,7 @@ export async function createStructuredMinutes(options:{rows:readonly TranscriptR
     let note=cached[i];
     if(!note){
       options.workProgress?.({kind:'batch-start',units:units[i]});
-      const prompt=groups[i].map(p=>`[${p.id}][${p.time}] ${p.text}`).join('\n');
+      const prompt=groups[i].map(p=>`[${p.id}][${p.time}]${p.speaker?`[발언: ${p.speaker}]`:''} ${p.text}`).join('\n');
       let retry='';
       for(let attempt=0;attempt<2;attempt++){
         if(options.cancelled())throw new Error('요약을 취소했습니다. 원문과 완료된 구간은 보존됩니다.');

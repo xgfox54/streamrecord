@@ -3,7 +3,7 @@ mod contract;
 #[cfg(test)]
 mod tests;
 
-pub use contract::{parse_output, DiarizationResult};
+pub use contract::{parse_output, DiarizationResult, SpeakerSegment};
 use sha2::{Digest, Sha256};
 use std::{path::PathBuf, process::Stdio, time::Duration};
 use tokio::{io::AsyncReadExt, process::Command};

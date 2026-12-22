@@ -99,6 +99,14 @@ fn load_custom_template(template_id: &str) -> Option<String> {
 /// # Returns
 /// Parsed and validated Template struct
 pub fn get_template(template_id: &str) -> Result<Template, String> {
+    // Template IDs become file names; refuse separators, `..`, drive prefixes and control characters.
+    if template_id.is_empty()
+        || template_id.len() > 128
+        || template_id.contains("..")
+        || template_id.contains(|c: char| c == '/' || c == '\\' || c == ':' || c.is_control())
+    {
+        return Err("Invalid template id".to_string());
+    }
     info!("Loading template: {}", template_id);
 
     // Try custom template first, then bundled, then built-in

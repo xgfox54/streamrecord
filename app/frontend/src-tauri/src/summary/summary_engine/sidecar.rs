@@ -106,7 +106,9 @@ impl SidecarManager {
 
     /// Resolve the path to llama-helper binary
     fn resolve_helper_binary() -> Result<PathBuf> {
-        // 1. Check environment variable (dev mode or manual override)
+        // 1. Check environment variable (dev mode or manual override). Release builds ignore it so that an
+        //    environment setting cannot make the app run another program (security review, 2026-12-23).
+        #[cfg(debug_assertions)]
         if let Ok(env_path) = std::env::var("MEETILY_LLAMA_HELPER") {
             if !env_path.is_empty() {
                 let path = PathBuf::from(env_path);

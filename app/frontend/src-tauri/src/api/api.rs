@@ -1166,23 +1166,23 @@ pub async fn debug_backend_connection<R: Runtime>(app: AppHandle<R>) -> Result<S
     }
 }
 
+/// Opens an allow-listed https page in the default browser.
+/// The URL is never passed to a shell (`cmd /C start` interpreted `&`, `|` and program names).
 #[tauri::command]
 pub async fn open_external_url(url: String) -> Result<(), String> {
-    use std::process::Command;
-
-    let result = if cfg!(target_os = "windows") {
-        Command::new("cmd").args(&["/C", "start", &url]).output()
-    } else if cfg!(target_os = "macos") {
-        Command::new("open").arg(&url).output()
-    } else {
-        // Linux and other Unix-like systems
-        Command::new("xdg-open").arg(&url).output()
-    };
-
-    match result {
-        Ok(_) => Ok(()),
-        Err(e) => Err(format!("Failed to open URL: {}", e)),
+    const ALLOWED_HOSTS: &[&str] = &["github.com", "gitlab.aigov.go.kr", "ollama.com"];
+    let parsed = url::Url::parse(url.trim()).map_err(|_| "Invalid link".to_string())?;
+    let allowed = parsed.scheme() == "https"
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.port().is_none()
+        && parsed
+            .host_str()
+            .is_some_and(|host| ALLOWED_HOSTS.contains(&host));
+    if !allowed {
+        return Err("Only allow-listed https links can be opened".to_string());
     }
+    webbrowser::open(parsed.as_str()).map_err(|e| format!("Failed to open URL: {}", e))
 }
 
 // ===== CUSTOM OPENAI API COMMANDS =====

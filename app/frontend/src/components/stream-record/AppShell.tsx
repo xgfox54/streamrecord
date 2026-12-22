@@ -9,7 +9,7 @@ import {AppVersion} from './AppVersion';
 import {CancelRecordingButton} from './CancelRecordingButton';
 import styles from '../meeting-ko/workspace.module.css';
 import layout from './record-workspace.module.css';
-export type WorkspaceView='library'|'recording'|'dictation'|'youtube'|'transcript'|'minutes'|'ai'|'settings';
+export type WorkspaceView='library'|'recording'|'dictation'|'youtube'|'transcript'|'minutes'|'participants'|'ai'|'settings';
 export function AppShell({session:s,children,focusMode=false,onFocusModeChange}:{readonly session:MeetingSession;readonly children:ReactNode;readonly focusMode?:boolean;readonly onFocusModeChange?:()=>void}){
  const heading=useRef<HTMLHeadingElement>(null);
  const updates=useAppUpdate(s,true);

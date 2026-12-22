@@ -37,3 +37,5 @@
 /tools/libclang-16/
 
 /app/frontend/src-tauri/bundled-diarization/
+/app/frontend/src-tauri/bundled-identify/
+/app/frontend/src-tauri/bundled-models/

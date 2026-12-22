@@ -3,7 +3,7 @@ use super::diarization::{self, DiarizationRequest, DiarizationResult};
 use serde::Serialize;
 use std::{path::{Path, PathBuf}, process::Stdio, sync::Mutex, time::Duration};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tokio_util::sync::CancellationToken;
 
 static RUNNING: Mutex<Option<CancellationToken>> = Mutex::new(None);
@@ -23,6 +23,11 @@ pub struct AudioDiarization {
     pub duration_seconds: f64,
     #[serde(flatten)]
     pub result: DiarizationResult,
+    /// Voice groups across the whole recording (any number of participants) and, for video, talking faces.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice_groups: Option<super::identify::VoiceGroups>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub voice_groups_error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -452,6 +457,7 @@ pub async fn ko_run_diarization<R: Runtime>(
     app: AppHandle<R>,
     path: String,
     expected_sha256: String,
+    faces: Option<bool>,
 ) -> Result<AudioDiarization, String> {
     let _transition = super::RECORDING_TRANSITION
         .try_lock()
@@ -471,10 +477,11 @@ pub async fn ko_run_diarization<R: Runtime>(
         *running = Some(cancel.clone());
     }
     let _guard = RunGuard;
+    let faces = faces.unwrap_or(false);
     tokio::select! {
         biased;
         _ = cancel.cancelled() => Err("참여자 구분을 취소했습니다.".into()),
-        result = tokio::time::timeout(Duration::from_secs(7200), analyze(&app, &path, &expected_sha256)) => {
+        result = tokio::time::timeout(Duration::from_secs(7200), analyze(&app, &path, &expected_sha256, faces, cancel.clone())) => {
             result.map_err(|_| "참여자 구분 제한 시간을 초과했습니다.".to_string())?
         }
     }
@@ -484,6 +491,8 @@ async fn analyze<R: Runtime>(
     app: &AppHandle<R>,
     path: &str,
     expected_sha256: &str,
+    faces: bool,
+    cancel: CancellationToken,
 ) -> Result<AudioDiarization, String> {
     let audio = crate::review_audio::ko_open_review_audio(app.clone(), path.to_owned()).await?;
     if audio.sha256 != expected_sha256 {
@@ -560,9 +569,18 @@ async fn analyze<R: Runtime>(
         duration_seconds: info.duration_seconds,
         runtime_dir,
     };
-    let result = diarization::run(&request, &CancellationToken::new())
+    let _ = app.emit("ko-speaker-progress", serde_json::json!({ "stage": "diarize", "done": 0, "total": 1 }));
+    let result = diarization::run(&request, &cancel)
         .await
         .map_err(|e| e.to_string())?;
+    // Voice groups and faces add to the Nemotron result; when their models are missing the numbers still apply.
+    let source = PathBuf::from(&audio.path);
+    let (voice_groups, voice_groups_error) =
+        match super::identify::identify(app, &request.audio_path, &source, &result.segments, faces, &cancel).await {
+            Ok(groups) => (Some(groups), None),
+            Err(error) if cancel.is_cancelled() => return Err(error),
+            Err(error) => (None, Some(error)),
+        };
     // Recheck the authorized source after processing; never attach stale audio identities.
     let after = crate::review_audio::ko_open_review_audio(app.clone(), path.to_owned()).await?;
     if after.sha256 != audio.sha256 {
@@ -572,5 +590,7 @@ async fn analyze<R: Runtime>(
         audio_sha256: audio.sha256,
         duration_seconds: request.duration_seconds,
         result,
+        voice_groups,
+        voice_groups_error,
     })
 }

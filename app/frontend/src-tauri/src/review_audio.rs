@@ -64,6 +64,11 @@ fn authorized(path: &str) -> Result<AuthorizedFile, String> {
     Ok(file)
 }
 
+/// Canonical path of a file the user picked in the native dialog (or the app recorded) and that is unchanged since.
+pub(crate) fn authorized_path(path: &str) -> Result<PathBuf, String> {
+    authorized(path).map(|file| file.path)
+}
+
 #[derive(Serialize)]
 pub struct ReviewAudio {
     pub path: String,

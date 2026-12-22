@@ -1,8 +1,22 @@
 ![Stream Record - 영상 스트리밍 회의록 생성기 표지](assets/branding/streamrecord-cover.png)
 
-# Stream-Record v0.8.4
+# Stream-Record v0.9.0
 
-Windows x64용 한국어 녹음·받아쓰기·회의록 앱입니다. 마이크, PC에서 재생되는 소리, YouTube 영상의 소리와 저장된 음성 파일을 처리합니다. 한국어 Whisper 모델을 동봉하며, 요약과 AI 보정에 사용할 모델은 **AI 연결**에서 설정합니다.
+Windows x64용 한국어 녹음·받아쓰기·회의록 앱입니다. 마이크, PC에서 재생되는 소리, YouTube 영상의 소리와 저장된 음성·영상 파일을 처리합니다. 한국어 Whisper 모델과 참여자 구분 모델을 동봉하며, 요약과 AI 보정에 사용할 모델은 **AI 연결**에서 설정합니다.
+
+## v0.9.0 변경 사항
+
+[JC-LIVE의 12월 19일 소스](https://github.com/xgfox54/jc-live-ai/tree/beff96c7edd864e2a3f1e09cd0957d2a57622564)에서 받아쓰기 품질, 참여자 구분, 얼굴 확인 기능을 옮겼습니다. JC-LIVE는 도의회 회의 방송을 받아써 검토용 회의록을 만드는 서비스입니다.
+
+- **받아쓰기 품질**: 거의 무음인 구간(가장 큰 20ms 소리가 -65dBFS 미만)은 받아쓰지 않습니다. 음악·박수·대기 화면에서 Whisper가 지어내는 문장(‘시청해 주셔서 감사합니다’, ‘MBC 뉴스 ○○○입니다’, ‘구독과 좋아요’, ‘아멘’, ‘이 시각 세계였습니다’ 등)과 세 번 넘게 반복한 인사말은 받아쓰기에 표시하지 않습니다. 실제 발언 끝에 지어낸 문장이 이어지면 그 부분만 지우고, 여러 번 반복한 ‘감사합니다’는 한 번으로 줄입니다. ‘네’, ‘감사합니다’처럼 실제로도 하는 짧은 말은 소리가 -45dBFS 이상이면 유지합니다. 문장 일부를 지운 구간은 Whisper의 원래 출력을 함께 저장하고, 지어낸 문장만 있는 구간은 저장하지 않습니다.
+- **참여자 구분**: 녹음 중 임시 번호는 Nemotron 모델의 화자 채널 수인 8명까지 구분합니다. 녹음이 끝난 뒤에는 목소리 특징으로 녹음 전체의 발언을 다시 묶어 8명이 넘는 회의도 목소리별로 나누고, 회의 중간에 다시 말한 사람도 목소리가 비슷하면 같은 참여자로 묶습니다. 한 문장 끝에 다음 사람 목소리가 0.5초 미만 겹친 경우는 두 사람으로 표시하지 않습니다.
+- **참여자 이름**: 새 **참여자** 탭에서 이름과 직책을 정합니다. 자기소개(‘○○○ 위원입니다’)와 발언 요청(‘○○○ 위원님 질의해 주시기 바랍니다’)에서 찾은 이름을 후보로 보여 주며, 사용자가 저장한 이름만 표시합니다. 저장한 이름은 받아쓰기, 참여자별 보기와 AI 회의록 요청에 반영됩니다. 같은 사람이 두 참여자로 나뉘면 **합치기**로 하나로 만듭니다.
+- **얼굴 확인**: MP4·MKV·WebM 영상 파일을 받아쓴 기록에서 **영상 얼굴까지 확인**을 누르면 참여자마다 발언 장면을 2초씩 확인해 말하는 얼굴을 찾고 사진을 카드에 표시합니다. 화면에 여러 사람이 보여도 입 움직임이 소리와 맞는 얼굴만 고르며, 두 장면 이상에서 같은 얼굴일 때만 연결합니다.
+- **다음 회의에서 기억**: 이름을 정한 참여자 카드에서 본인 동의 확인란을 선택하고 **다음 회의에서도 기억**을 누르면 목소리·얼굴 정보를 이 PC에 암호화해 보관합니다. 다음 분석에서 비슷한 목소리·얼굴이면 이름을 제안합니다. 보관한 정보는 **참여자** 탭의 **이 PC에 기억한 참여자**에서 **지우기**로 삭제합니다.
+- **화면**: 받아쓰기에서 같은 사람의 연속 발언을 참여자 색 막대로 묶고, 참여자별로 골라 봅니다. 참여자 카드는 말한 시간 순으로 정렬하고 20초 미만 참여자는 접어 둡니다.
+- **보안**: FFmpeg를 9.1로 올리고 설치 파일 생성 때 해시를 확인합니다. 내장 요약 모델은 고정한 판의 파일만 받고 SHA-256을 확인합니다. 화면에서 쓰지 않는 파일 읽기·쓰기와 셸 실행 명령을 막았습니다. Next.js 16.4.5, zod 4, serde_json 1.0.157 등 알려진 취약점이 있던 구성요소를 갱신했습니다.
+
+모든 분석은 이 PC에서 처리합니다. 목소리·얼굴 비교 결과는 이름 후보이며 신원 확인이 아닙니다.
 
 ## v0.8.4 변경 사항
 
@@ -43,7 +57,7 @@ Windows x64용 한국어 녹음·받아쓰기·회의록 앱입니다. 마이크
 
 ## 설치와 업데이트
 
-v0.8.4는 [Windows x64 설치 파일](https://github.com/xgfox54/streamrecord/releases/download/v0.8.4/Stream-Record-0.8.4-windows-x64-setup.exe)을 실행해 설치합니다. 한국어 받아쓰기 모델과 Vulkan 실행 파일을 동봉했습니다. GPU를 사용할 수 없으면 CPU로 처리합니다.
+v0.9.0은 [Windows x64 설치 파일](https://github.com/xgfox54/streamrecord/releases/download/v0.9.0/Stream-Record-0.9.0-windows-x64-setup.exe)을 실행해 설치합니다. 한국어 받아쓰기 모델, 참여자 구분·얼굴 확인 모델과 Vulkan 실행 파일을 동봉했습니다. GPU를 사용할 수 없으면 CPU로 처리합니다. 앱의 자동 업데이트 확인은 GitLab 배포 정보를 읽으므로 GitHub에 올린 v0.9.0은 설치 파일을 받아 직접 설치합니다.
 
 기존 앱이 열려 있으면 녹음과 저장을 마치고 **설정**의 **Stream-Record 종료**를 누른 뒤 설치합니다. 창의 X 버튼을 누르면 앱이 트레이에 남습니다.
 
@@ -101,7 +115,7 @@ AI 결과는 초안입니다. 원음·최초 원문·직접 수정본·AI 보정
 
 **AI 연결**에서 Ollama, 내장 GGUF, OpenAI 호환 서버, OpenCodex·OpenClaw·OpenCode 연결, OpenRouter, OpenAI·Anthropic API와 공식 ChatGPT 로그인을 설정합니다. 실제 제공 모델과 사용 가능 여부는 해당 계정·서비스 응답에 따릅니다. 로컬 모델은 이 PC에서 처리하고 외부 연결 모델은 설정한 서버로 전사문을 전송합니다. localhost 주소도 외부 서비스로 중계할 수 있으므로 실제 전송 위치를 확인합니다. 인증정보는 Windows 사용자 DPAPI로 보호합니다.
 
-녹음이 끝난 뒤 **화자 분석**을 실행하면 동봉 Nemotron 런타임으로 저장 음성을 분석합니다. 원문을 바꾸지 않고 시간 겹침에 따라 화자 번호를 표시합니다. 녹음 중 실시간 화자 스트리밍은 지원하지 않습니다.
+녹음이 끝난 뒤 **참여자** 탭에서 **참여자 분석**을 실행하면 동봉 Nemotron 런타임으로 말하는 사람이 바뀌는 지점을 찾고, WeSpeaker ResNet34 목소리 특징으로 같은 사람의 발언을 녹음 전체에서 다시 묶습니다. 영상 파일은 YuNet(얼굴 찾기), Light-ASD(말하는 얼굴), SFace(얼굴 비교)로 확인합니다. 모든 모델은 ONNX Runtime으로 이 PC에서 실행하며 원문은 바꾸지 않습니다. 녹음 중에는 기존처럼 임시 번호를 표시합니다. 모델 출처·라이선스·해시는 [tools/identify/README.md](tools/identify/README.md)에 있습니다.
 
 ## v0.8.1 확인 결과
 
@@ -116,6 +130,8 @@ AI 결과는 초안입니다. 원음·최초 원문·직접 수정본·AI 보정
 
 개발 소스는 `app/`에 있습니다. Node.js 20.9 이상, npm, Rust/Cargo, Visual Studio C++ Build Tools, CMake, LLVM/Clang과 Vulkan SDK가 필요합니다. 한국어 모델·FFmpeg·ONNX Runtime 등 고정 리소스를 준비한 뒤 빌드합니다. 모델과 실행 바이너리는 소스 ZIP에 포함하지 않습니다.
 
+참여자 확인 모델 4개는 저장소에 넣지 않습니다. 빌드 전에 `node tools/identify/prepare-models.mjs --from <모델 폴더>`로 해시를 확인하고 `app/frontend/src-tauri/bundled-identify`에 복사합니다. FFmpeg 9.1은 빌드할 때 내려받으며 압축 파일과 실행 파일의 SHA-256을 확인합니다. Ninja 생성기로 빌드할 때는 `RC` 환경 변수에 Windows SDK의 `rc.exe` 경로를 지정합니다. npm 스크립트가 앞에 추가하는 `node_modules/.bin`에 같은 이름의 다른 프로그램이 있습니다.
+
 ```powershell
 # 프로젝트 루트에서 환경 확인
 node setup.mjs doctor
@@ -123,8 +139,9 @@ cd app/frontend
 npm run test:stream-record
 node tests/stream-record-ui.cjs
 npm run typecheck
-# v0.8.1과 같은 Vulkan 지원 Windows 빌드
-npm run tauri -- build --config ../../tools/tauri.gpu-release.conf.json -- --features vulkan
+node tests/participants-browser.cjs
+# Vulkan 지원 Windows 빌드
+npm run tauri:build:vulkan
 ```
 
 디자인 기준은 [DESIGN.md](DESIGN.md), 변경 이력은 [RELEASE_NOTES.md](RELEASE_NOTES.md)를 참고합니다. 소스 수정, 설치 파일 생성, 설치본 교체와 GitLab 게시는 각각 확인합니다.

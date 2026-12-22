@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Stream-Record speaker identification after recording: voice groups and talking faces. Local only.",
+  "runtime": "ONNX Runtime 1.22.0 (bundled onnxruntime.dll), CPU",
+  "models": [
+    {
+      "name": "wespeaker_en_voxceleb_resnet34.onnx",
+      "bytes": 26534365,
+      "sha256": "5ef208a9da1453335308a6b6f4e6dfbd7e183a38b604de0a57664f45d257fe94",
+      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34.onnx",
+      "upstream": "https://github.com/wenet-e2e/wespeaker",
+      "license": "Apache-2.0",
+      "notices": [
+        "WESPEAKER-LICENSE",
+        "SHERPA-ONNX-LICENSE"
+      ],
+      "notes": "Voice vectors (256). Features: Kaldi fbank 80 bins, snip_edges false, high_freq -400, 16-bit sample scale; matched sherpa-onnx 1.13.8 at cosine 1.00000."
+    },
+    {
+      "name": "face_detection_yunet_2023mar_dynamic.onnx",
+      "bytes": 229821,
+      "sha256": "65443783acc01baa71e8d172e0f8270de261f609495d0249c9cd4fe4290d2367",
+      "source": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+      "sourceSha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "license": "MIT",
+      "notices": [
+        "YUNET-LICENSE"
+      ],
+      "notes": "Input height and width made symbolic by yunet_dynamic.py; weights unchanged."
+    },
+    {
+      "name": "face_recognition_sface_2021dec.onnx",
+      "bytes": 38696353,
+      "sha256": "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+      "source": "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx",
+      "license": "Apache-2.0",
+      "notices": [
+        "SFACE-LICENSE"
+      ],
+      "notes": "Training data is not stated in the model README."
+    },
+    {
+      "name": "light-asd.onnx",
+      "bytes": 4106108,
+      "sha256": "dca12c043eb3489795798733b40f96734683737a9ce39356256466661fd354f5",
+      "source": "https://raw.githubusercontent.com/Junhua-Liao/Light-ASD/ed38c232de5efe0261dbd68627c0ade7cdfe14eb/weight/pretrain_AVA_CVPR.model",
+      "sourceSha256": "d44bc3ea7baa8e0946fa3921311714a630ed8b90a1928fab0dbe30d918909317",
+      "license": "MIT",
+      "notices": [
+        "LIGHT-ASD-LICENSE"
+      ],
+      "notes": "Exported by export_light_asd.py with PyTorch 2.16.0 (opset 17); outputs matched PyTorch within 2.4e-6. Weights trained on AVA-ActiveSpeaker (CC BY 4.0 labels); the repository states no separate terms for the weights."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "name": "stream-record",
-  "version": "0.8.4",
+  "version": "0.9.0",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack -p 3118",
@@ -76,7 +76,7 @@
     "framer-motion": "^11.15.0",
     "lodash": "^4.17.21",
     "lucide-react": "^0.469.0",
-    "next": "16.3.8",
+    "next": "16.4.5",
     "radix-ui": "^1.4.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
@@ -86,7 +86,15 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.3.1",
     "tailwindcss-animate": "^1.0.7",
-    "zod": "^3.25.71"
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "6.1.6"
+    },
+    "@linaria/utils": {
+      "minimatch": "11.0.21"
+    }
   },
   "pnpm": {
     "overrides": {
@@ -111,7 +119,7 @@
     "axe-core": "4.13.0",
     "concurrently": "^8.2.2",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.3.8",
+    "eslint-config-next": "16.4.5",
     "postcss": "8.5.28",
     "react-doctor": "0.9.14",
     "react-grab": "0.2.0",

@@ -3,6 +3,26 @@
 // ============================================================================
 // Download and bundle FFmpeg binaries at build-time to eliminate runtime download delays
 
+/// gyan.dev "essentials" release build, published SHA-256:
+/// https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip.sha256
+const WINDOWS_FFMPEG_ARCHIVE_SHA256: &str =
+    "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd";
+/// SHA-256 of ffmpeg-9.1-essentials_build/bin/ffmpeg.exe inside that archive.
+const WINDOWS_FFMPEG_EXE_SHA256: &str =
+    "ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07";
+
+fn sha256_file(path: &std::path::Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    std::fs::read(path)
+        .ok()
+        .map(|bytes| format!("{:x}", Sha256::digest(&bytes)))
+}
+
+/// Windows builds only accept the pinned executable; other targets keep the previous behaviour.
+fn pinned_binary_matches(target: &str, path: &std::path::Path) -> bool {
+    !target.contains("windows") || sha256_file(path).as_deref() == Some(WINDOWS_FFMPEG_EXE_SHA256)
+}
+
 /// Download and bundle FFmpeg binary for current target platform
 /// Checks cache first, downloads only if missing or corrupted
 pub fn ensure_ffmpeg_binary() {
@@ -32,14 +52,15 @@ pub fn ensure_ffmpeg_binary() {
             "cargo:warning=🔍 Found cached FFmpeg binary: {}",
             binary_name
         );
-        if verify_ffmpeg_binary(&binary_path) {
+        // Check the pinned hash before executing the cached file.
+        if pinned_binary_matches(&target, &binary_path) && verify_ffmpeg_binary(&binary_path) {
             println!(
                 "cargo:warning=✅ FFmpeg binary already cached and verified: {}",
                 binary_name
             );
             return;
         } else {
-            println!("cargo:warning=⚠️  Cached FFmpeg binary appears corrupted, re-downloading...");
+            println!("cargo:warning=⚠️  Cached FFmpeg binary is corrupted or not the pinned build, re-downloading...");
             let _ = std::fs::remove_file(&binary_path);
         }
     }
@@ -63,7 +84,8 @@ pub fn ensure_ffmpeg_binary() {
             );
 
             // Verify downloaded binary works
-            if !verify_ffmpeg_binary(&binary_path) {
+            if !pinned_binary_matches(&target, &binary_path) || !verify_ffmpeg_binary(&binary_path)
+            {
                 panic!("⚠️  Downloaded FFmpeg binary verification failed!");
             }
         }
@@ -124,6 +146,17 @@ fn download_and_extract_ffmpeg(
             .bytes()
             .map_err(|e| format!("Failed to read response: {}", e))?;
 
+        if target.contains("windows") {
+            use sha2::{Digest, Sha256};
+            let actual = format!("{:x}", Sha256::digest(&content));
+            if actual != WINDOWS_FFMPEG_ARCHIVE_SHA256 {
+                return Err(format!(
+                    "FFmpeg archive SHA-256 {} does not match the pinned {}",
+                    actual, WINDOWS_FFMPEG_ARCHIVE_SHA256
+                ));
+            }
+        }
+
         file.write_all(&content)
             .map_err(|e| format!("Failed to write archive: {}", e))?;
     }
@@ -147,7 +180,8 @@ fn get_ffmpeg_url_for_target(target: &str) -> Result<String, String> {
     // Platform-specific URLs
     let url = if target.contains("windows") {
         // Windows
-        "https://github.com/Zackriya-Solutions/ffmpeg-binaries/releases/download/0.0.1/ffmpeg-8.0.1-essentials_build.zip"
+        // FFmpeg 9.1 fixes CVE-2025-67306, CVE-2026-8461 and CVE-2026-30999 present in 8.0.1 (ffmpeg.org/security.html).
+        "https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip"
     } else if target.contains("apple") {
         if target.contains("aarch64") {
             // Apple Silicon (M1/M2/M3)

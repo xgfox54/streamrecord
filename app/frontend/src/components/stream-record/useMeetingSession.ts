@@ -21,6 +21,7 @@ import {useAutoGlossary} from './useAutoGlossary';
 import {suggestedRecordTitle,type RecordInputKind} from './record-presentation';
 import {importProgressSchema,type FileImportProgress} from './import-progress';
 import {startMinutesTiming,updateMinutesTiming,type MinutesTiming,type MinutesWorkEvent} from './minutes-timing';
+import {mergeParticipant,participantLabel,participantOf,readParticipants,soleSpeaker,type Participant,type Participants} from '../meeting-ko/speakers';
 type Mode='loading'|'idle'|'starting'|'recording'|'stopping'|'cancelling'|'importing'|'summarizing'|'reviewing'|'recovering'|'diarizing';
 type Config={provider:string;model:string};
 export type ModelOption={id:string;provider:string;connectionId?:string;connectionLabel?:string;destination?:string;revision?:string};
@@ -28,7 +29,10 @@ const modelKey=(m:ModelOption)=>`${m.provider}:${m.id}`;
 const modelKeyOrEmpty=(model:ModelOption|undefined)=>model?modelKey(model):'';
 type AudioFile={path:string;filename:string};
 type ImportResult={meeting_id:string;title:string};
-export type Snapshot={version:number;recordId?:string;title:string;rows:TranscriptRow[];minutes:string;startedAt:string|null;videoUrl?:string;glossary?:string;liveSummary?:string;liveSummaryDraft?:LiveSummaryCheckpoint|null;summaryDraft?:SummaryCheckpoint|null;minutesFailure?:string;audioPath?:string;audioSha256?:string;recoveryDraft?:RecoveryCheckpoint|null;recordingInput?:RecordInputKind;durationSeconds?:number};
+export type Snapshot={version:number;recordId?:string;title:string;rows:TranscriptRow[];minutes:string;startedAt:string|null;videoUrl?:string;glossary?:string;liveSummary?:string;liveSummaryDraft?:LiveSummaryCheckpoint|null;summaryDraft?:SummaryCheckpoint|null;minutesFailure?:string;audioPath?:string;audioSha256?:string;recoveryDraft?:RecoveryCheckpoint|null;recordingInput?:RecordInputKind;durationSeconds?:number;participants?:Participants|null};
+export type RememberedPerson={id:string;name:string;role?:string|null;voices:number;faces:number;thumbnail?:string|null;updatedAt:string};
+/** Video containers that may carry the picture of the meeting; the analysis checks for an actual video stream. */
+export const videoFile=(name:string|undefined)=>/\.(?:mp4|mkv|webm|mov|m4v)$/i.test(name??'');
 const labels:Record<Mode,string>={loading:'초기화 중',idle:'준비',starting:'녹음 시작 중',recording:'녹음 · 실시간 받아쓰기 중',stopping:'마지막 음성 처리 중',cancelling:'녹음 취소 중',importing:'녹음파일 받아쓰기 중',summarizing:'회의록 작성 중',reviewing:'원음 확인 중',recovering:'저장 음성 받아쓰기 복구 중',diarizing:'저장 음성 화자분리 중'};
 const messageOf=(e:unknown)=>e instanceof Error?e.message:String(e);
 export function youtubeEmbedUrl(watchUrl:string){const id=watchUrl.match(/[?&]v=([A-Za-z0-9_-]{6,32})(?:[&#]|$)/)?.[1];if(!id)throw new Error('검증된 YouTube 영상 ID를 읽지 못했습니다.');return `https://www.youtube-nocookie.com/embed/${id}`;}
@@ -51,7 +55,7 @@ export function useMeetingSession(){
  const [elapsed,setElapsed]=useState(0);const [modelStatus,setModelStatus]=useState('녹음 시작 시 동봉 모델의 무결성과 적재 상태를 확인합니다.');
  const trayStop=useRef<()=>void>(()=>{});
  const navigate=(next:WorkspaceView)=>{window.location.hash=next;setView(next);};
- useEffect(()=>{const sync=()=>{const hash=window.location.hash.slice(1);if(hash==='library'||hash==='recording'||hash==='dictation'||hash==='youtube'||hash==='transcript'||hash==='minutes'||hash==='ai'||hash==='settings')setView(hash);};sync();window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
+ useEffect(()=>{const sync=()=>{const hash=window.location.hash.slice(1);if(hash==='library'||hash==='recording'||hash==='dictation'||hash==='youtube'||hash==='transcript'||hash==='minutes'||hash==='participants'||hash==='ai'||hash==='settings')setView(hash);};sync();window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);},[]);
  const [mode,setModeState]=useState<Mode>('loading');const modeRef=useRef<Mode>('loading');
  const setMode=(v:Mode)=>{if(['starting','importing','reviewing','recovering'].includes(v))setRecordingCancelled(false);modeRef.current=v;setModeState(v);};
  const [ready,setReady]=useState(false);const [title,setTitleState]=useState('새 회의');const titleRef=useRef('새 회의');
@@ -61,6 +65,7 @@ export function useMeetingSession(){
  const [devices,setDevices]=useState<AudioInput[]>([]);const [microphone,setMicrophone]=useState('');const [systemDevice,setSystemDevice]=useState('');
   const [stereoMix,setStereoMix]=useState<StereoMixStatus|null>(null);const [stereoMixBusy,setStereoMixBusy]=useState(false);
  const [rows,setRowsState]=useState<TranscriptRow[]>([]);const rowsRef=useRef<TranscriptRow[]>([]);
+ const [participants,setParticipantsState]=useState<Participants|null>(null);const participantsRef=useRef<Participants|null>(null);
  const [minutes,setMinutesState]=useState('');const minutesRef=useRef('');const startedAt=useRef<string|null>(null);
  const [models,setModels]=useState<ModelOption[]>([]);const [model,setModel]=useState('');
  const [liveSummaryEnabled,setLiveSummaryEnabled]=useStoredFlag('live-summary',false);const [liveSummary,setLiveSummaryState]=useState('');const liveSummaryRef=useRef('');
@@ -86,6 +91,7 @@ export function useMeetingSession(){
  useEffect(()=>{stopPlayback();return()=>{playbackRequest.current++;pendingPlayback.current=null;audioElement.current?.pause();};},[view,epoch]);
  useEffect(()=>{if(mode!=='idle')stopPlayback();},[mode]);
  const setRows=(v:TranscriptRow[])=>{rowsRef.current=v;setRowsState(v);dirty.current++;};
+ const setParticipants=(v:Participants|null)=>{participantsRef.current=v;setParticipantsState(v);dirty.current++;};
  const setMinutes=(v:string)=>{minutesRef.current=v;setMinutesState(v);dirty.current++;};
  const setTitle=(v:string)=>{titleRef.current=v;setTitleState(v);dirty.current++;};
  const setVideoUrl=(v:string)=>{videoUrlRef.current=v;setVideoUrlState(v);setVideoEmbedUrl('');videoTitleJob.current=null;setVideoTitle('');dirty.current++;};
@@ -102,7 +108,7 @@ export function useMeetingSession(){
   }).catch(()=>{if(videoTitleJob.current===job)videoTitleJob.current=null;});
  };
  const setLiveSummary=(v:string)=>{liveSummaryRef.current=v;setLiveSummaryState(v);dirty.current++;};
- const snapshot=():Snapshot=>({version:1,title:titleRef.current,rows:rowsRef.current,minutes:minutesRef.current,startedAt:startedAt.current,videoUrl:videoUrlRef.current,glossary:glossaryRef.current,liveSummary:liveSummaryRef.current,liveSummaryDraft:liveSummaryDraft.current,summaryDraft:summaryDraft.current,minutesFailure:minutesFailure.current,audioPath:audioPath.current,audioSha256:audioSha256.current,recoveryDraft:recoveryDraft.current,recordingInput:recordingInput.current,durationSeconds:durationSeconds.current});
+ const snapshot=():Snapshot=>({version:1,title:titleRef.current,rows:rowsRef.current,minutes:minutesRef.current,startedAt:startedAt.current,videoUrl:videoUrlRef.current,glossary:glossaryRef.current,liveSummary:liveSummaryRef.current,liveSummaryDraft:liveSummaryDraft.current,summaryDraft:summaryDraft.current,minutesFailure:minutesFailure.current,audioPath:audioPath.current,audioSha256:audioSha256.current,recoveryDraft:recoveryDraft.current,recordingInput:recordingInput.current,durationSeconds:durationSeconds.current,participants:participantsRef.current});
  const persist=():Promise<unknown>=>{const next=recordHistory.persist();snapshotQueue.current=next;return next;};
  // A user edit is stored as reviewed_text; the Whisper text and AI correction stay untouched. Saving the original text again removes the edit.
  const saveReview=async(index:number,sequence:unknown,value:string)=>{
@@ -112,18 +118,40 @@ export function useMeetingSession(){
   setRows(rowsRef.current.map((item,i)=>i===index?next:item));await persist();
  };
  const cumulative=useLiveSummary({rows,model:models.find(item=>modelKey(item)===model),epoch,mode:recordingCancelled?'cancelling':mode,enabled:liveSummaryEnabled,checkpoint:liveSummaryDraft,onSummary:setLiveSummary,persist,notice:setNotice});
- const diarization=useDiarization({audio:audioSource,rows,rowsRef,mode,epoch,busy:mode!=='idle',setBusy:value=>setMode(value?'diarizing':'idle'),setRows,persist,report:setError});
+ const diarization=useDiarization({audio:audioSource,rows,rowsRef,mode,epoch,busy:mode!=='idle',setBusy:value=>setMode(value?'diarizing':'idle'),setRows,participants,setParticipants,persist,report:setError});
+ /** Names typed or accepted by the user. An empty name returns the participant to its number. */
+ const nameParticipant=async(id:number,name:string,role:string,source:'manual'|'text'|'voice'|'face'='manual')=>{
+  const current=participantsRef.current;if(!current)throw new Error('먼저 참여자 분석을 실행하세요.');
+  const cleanName=name.trim();const cleanRole=role.trim();
+  if(cleanName&&!/^[\p{L}\p{N} ·.()-]{2,40}$/u.test(cleanName))throw new Error('이름은 2~40자의 글자로 입력하세요.');
+  if(cleanRole.length>30)throw new Error('직책은 30자 이내로 입력하세요.');
+  const unnamed=(group:Participant)=>{const next={...group};delete next.name;delete next.role;delete next.source;return next;};
+  setParticipants({...current,groups:current.groups.map(group=>group.id!==id?group:cleanName?{...group,name:cleanName,role:cleanRole||undefined,source}:unnamed(group))});
+  await persist();
+ };
+ const mergeParticipants=async(from:number,into:number)=>{
+  const current=participantsRef.current;if(!current)return;
+  const merged=mergeParticipant(rowsRef.current,current,from,into);setRows(merged.rows);setParticipants(merged.participants);await persist();
+ };
+ const rememberParticipant=async(id:number)=>{
+  const group=participantsRef.current?.groups.find(item=>item.id===id);
+  if(!group?.name)throw new Error('이름을 저장한 참여자만 기억할 수 있습니다.');
+  if(!group.voice&&!group.face)throw new Error('이 참여자는 목소리·얼굴 정보가 없어 기억할 수 없습니다.');
+  await invoke('ko_remember_speaker',{request:{name:group.name,role:group.role??null,voice:group.voice??null,face:group.face??null,thumbnail:group.thumbnail??null}});
+ };
+ const listRemembered=async()=>invoke<RememberedPerson[]>('ko_list_remembered_speakers');
+ const forgetRemembered=async(id:string)=>invoke('ko_forget_speaker',{id});
  const correction=useTranscriptCorrection({rows,rowsRef,setRows,model:models.find(item=>modelKey(item)===model),glossary,epoch,mode:recordingCancelled?'cancelling':mode,persist});
  const applyGlossary=(value:string)=>{glossaryRef.current=value;setGlossaryState(value);dirty.current++;};
  const autoGlossary=useAutoGlossary({rows,mode,epoch,title,videoTitle:videoCapture?videoTitle:'',glossary,setGlossary:applyGlossary,notice:setNotice});
- const applySnapshot=(old:Snapshot)=>{setSavedRecording(null);setRequestedClip(null);if(old.recordingInput==='microphone'||old.recordingInput==='pc')setRecordingKind(old.recordingInput);recordingInput.current=['microphone','pc','youtube','file'].includes(old.recordingInput??'')?old.recordingInput:old.videoUrl?'youtube':undefined;durationSeconds.current=typeof old.durationSeconds==='number'&&Number.isFinite(old.durationSeconds)&&old.durationSeconds>=0?old.durationSeconds:undefined;setMinutesError(typeof old.minutesFailure==='string'?old.minutesFailure:'');setMinutesProgress('');audioElement.current?.pause();diarization.resetStatus();setError('');setEpoch(value=>value+1);setRows(readRows(old.rows));setTitle(old.title||'새 기록');setMinutes(old.minutes||'');setVideoUrl(typeof old.videoUrl==='string'?old.videoUrl:'');setLiveSummary(typeof old.liveSummary==='string'?old.liveSummary:'');liveSummaryDraft.current=readLiveSummaryCheckpoint(old.liveSummaryDraft);glossaryRef.current=typeof old.glossary==='string'?old.glossary:'';setGlossaryState(glossaryRef.current);summaryDraft.current=old.summaryDraft??null;audioPath.current=old.audioPath??'';audioSha256.current=old.audioSha256??'';recoveryDraft.current=old.recoveryDraft?.version===1?old.recoveryDraft:null;startedAt.current=old.startedAt;setAudioSource(null);setElapsed(0);setQuery('');setPage(0);setEditing(null);setFollow(true);setConsent(false);setSavedPath('');};
+ const applySnapshot=(old:Snapshot)=>{setSavedRecording(null);setParticipants(readParticipants(old.participants));setRequestedClip(null);if(old.recordingInput==='microphone'||old.recordingInput==='pc')setRecordingKind(old.recordingInput);recordingInput.current=['microphone','pc','youtube','file'].includes(old.recordingInput??'')?old.recordingInput:old.videoUrl?'youtube':undefined;durationSeconds.current=typeof old.durationSeconds==='number'&&Number.isFinite(old.durationSeconds)&&old.durationSeconds>=0?old.durationSeconds:undefined;setMinutesError(typeof old.minutesFailure==='string'?old.minutesFailure:'');setMinutesProgress('');audioElement.current?.pause();diarization.resetStatus();setError('');setEpoch(value=>value+1);setRows(readRows(old.rows));setTitle(old.title||'새 기록');setMinutes(old.minutes||'');setVideoUrl(typeof old.videoUrl==='string'?old.videoUrl:'');setLiveSummary(typeof old.liveSummary==='string'?old.liveSummary:'');liveSummaryDraft.current=readLiveSummaryCheckpoint(old.liveSummaryDraft);glossaryRef.current=typeof old.glossary==='string'?old.glossary:'';setGlossaryState(glossaryRef.current);summaryDraft.current=old.summaryDraft??null;audioPath.current=old.audioPath??'';audioSha256.current=old.audioSha256??'';recoveryDraft.current=old.recoveryDraft?.version===1?old.recoveryDraft:null;startedAt.current=old.startedAt;setAudioSource(null);setElapsed(0);setQuery('');setPage(0);setEditing(null);setFollow(true);setConsent(false);setSavedPath('');};
  const recordHistory=useRecordHistory({capture:snapshot,apply:applySnapshot,onTransition:active=>{setMode(active?'reviewing':'idle');if(active)setEpoch(value=>value+1);},blockedReason:()=>modeRef.current!=='idle'?'진행 중인 작업을 마친 뒤 기록을 바꿀 수 있습니다.':saveInFlight.current?'내보내기가 끝난 뒤 다시 시도하세요.':correction.running||cumulative.running?'AI 처리가 끝난 뒤 기록을 바꿀 수 있습니다.':''});
  const exportFile=async(kind:'transcript'|'corrected'|'minutes'|'bundle')=>{
   const content=kind==='transcript'?transcriptText(rowsRef.current):kind==='corrected'?correctedTranscriptText(rowsRef.current):kind==='minutes'?minutesRef.current:JSON.stringify(snapshot(),null,2);
   if(!content.trim())throw new Error(kind==='corrected'?'저장할 AI 보정본이 없습니다. AI 보정이 완료된 뒤 다시 저장하세요. 보정 전 원문은 최초 원문 TXT 저장으로 저장할 수 있습니다.':'저장할 내용이 없습니다.');
   const path=await invoke<string>('ko_export',{title:kind==='corrected'?`${titleRef.current}-AI보정본`:titleRef.current,kind:kind==='corrected'?'transcript':kind,content});setSavedPath(path);return path;
  };
- const archive=async()=>{if(rowsRef.current.length||minutesRef.current||recoveryDraft.current)await exportFile('bundle');await recordHistory.rotate();setMinutesError('');setMinutesProgress('');liveSummaryDraft.current=null;audioElement.current?.pause();diarization.resetStatus();setError('');audioPath.current='';audioSha256.current='';recoveryDraft.current=null;setAudioSource(null);setEpoch(value=>value+1);setRows([]);setMinutes('');setLiveSummary('');recordingInput.current=undefined;durationSeconds.current=undefined;startedAt.current=null;setElapsed(0);summaryDraft.current=null;setPage(0);setQuery('');setEditing(null);};
+ const archive=async()=>{if(rowsRef.current.length||minutesRef.current||recoveryDraft.current)await exportFile('bundle');await recordHistory.rotate();setParticipants(null);setMinutesError('');setMinutesProgress('');liveSummaryDraft.current=null;audioElement.current?.pause();diarization.resetStatus();setError('');audioPath.current='';audioSha256.current='';recoveryDraft.current=null;setAudioSource(null);setEpoch(value=>value+1);setRows([]);setMinutes('');setLiveSummary('');recordingInput.current=undefined;durationSeconds.current=undefined;startedAt.current=null;setElapsed(0);summaryDraft.current=null;setPage(0);setQuery('');setEditing(null);};
   const refreshStereoMix=async()=>{try{const status=await invoke<StereoMixStatus>('ko_stereo_mix_status');setStereoMix(status&&typeof status.state==='string'?status:null);}catch{setStereoMix(null);}};
  const refreshDevices=async()=>{const list=await invoke<AudioInput[]>('get_audio_devices');if(!Array.isArray(list))throw new Error('소리 장치 목록 형식 오류');const defaultName=await invoke<string|null>('ko_default_playback_device').catch(()=>null);const preferred=systemAudioDevices(list).find(device=>device.name===defaultName)??systemAudioDevices(list)[0];setDevices(list);setMicrophone(value=>value||microphoneInputs(list)[0]?.name||'');setSystemDevice(value=>value||(preferred?deviceKey(preferred):''));await refreshStereoMix();return list;};
   const enableStereoMix=async()=>{if(stereoMixBusy||modeRef.current!=='idle')return;setStereoMixBusy(true);setError('');setNotice('스테레오 믹스를 켜는 중입니다. 권한 확인 창이 나오면 예를 눌러 주세요.');try{const status=await invoke<StereoMixStatus>('ko_enable_stereo_mix');setStereoMix(status);const list=await refreshDevices();const mix=list.find(isStereoMix);if(mix){setSystemDevice(deviceKey(mix));setRecordingKind('pc');setNotice('스테레오 믹스를 켰습니다. 녹음 장치로 선택했습니다.');}else setError('Windows에서는 켜졌지만 앱의 장치 목록에는 아직 없습니다. 소리 장치 새로고침을 눌러 주세요.');}catch(e){setError(messageOf(e));await refreshStereoMix();}finally{setStereoMixBusy(false);}};
@@ -219,7 +247,9 @@ export function useMeetingSession(){
   let timing=startMinutesTiming(Date.now());setMinutesTiming(timing);
   const workProgress=(event:MinutesWorkEvent)=>{timing=updateMinutesTiming(timing,event,Date.now());setMinutesTiming(timing);};
   let step='회의록 생성 준비 중';const progress=(value:string)=>{step=value;setMinutesProgress(value);setNotice(value);};progress(step);
-  try{const result=await createStructuredMinutes({rows:rowsRef.current,title:titleRef.current,modelKey:`${modelKey(chosen)}@${chosen.revision??''}`,generate:text=>generateText({model:chosen.id,revision:chosen.revision,text,stage:'structured',provider:chosen.provider},undefined,state=>{workProgress({kind:state});setMinutesProgress(`${step} · ${state==='waiting'?'앞서 시작한 AI 처리가 끝나기를 기다리고 있습니다.':'AI 응답을 기다리고 있습니다.'}`);}),progress,workProgress,cancelled:()=>cancelSummary.current,checkpoint:summaryDraft.current,save:async value=>{summaryDraft.current={key:value.key,notes:{...value.notes}};dirty.current++;await persist();}});setMinutes(result);progress('회의록을 저장하고 있습니다.');workProgress({kind:'saving'});await persist();await exportFile('minutes');progress('전체 구간 회의록 초안 작성 완료. 결정·수치의 근거 인용을 원문과 대조하세요.');}
+  // Only names the user confirmed go to the AI; unnamed participants stay unnamed rather than numbered.
+  const speakerOf=(row:TranscriptRow)=>{const id=soleSpeaker(row);return id!==null&&participantOf(id,participantsRef.current)?.name?participantLabel(id,participantsRef.current):undefined;};
+  try{const result=await createStructuredMinutes({rows:rowsRef.current,speakerOf,title:titleRef.current,modelKey:`${modelKey(chosen)}@${chosen.revision??''}`,generate:text=>generateText({model:chosen.id,revision:chosen.revision,text,stage:'structured',provider:chosen.provider},undefined,state=>{workProgress({kind:state});setMinutesProgress(`${step} · ${state==='waiting'?'앞서 시작한 AI 처리가 끝나기를 기다리고 있습니다.':'AI 응답을 기다리고 있습니다.'}`);}),progress,workProgress,cancelled:()=>cancelSummary.current,checkpoint:summaryDraft.current,save:async value=>{summaryDraft.current={key:value.key,notes:{...value.notes}};dirty.current++;await persist();}});setMinutes(result);progress('회의록을 저장하고 있습니다.');workProgress({kind:'saving'});await persist();await exportFile('minutes');progress('전체 구간 회의록 초안 작성 완료. 결정·수치의 근거 인용을 원문과 대조하세요.');}
   catch(e){const failure=messageOf(e);setError(failure);setMinutesError(failure);setMinutesProgress('');try{await persist();}catch(saveError){setMinutesError(`${failure} 오류 내역 저장도 실패했습니다: ${messageOf(saveError)}`);}}
   finally{setMinutesTiming(null);setMode('idle');}
  };
@@ -267,7 +297,7 @@ export function useMeetingSession(){
    await invoke('ko_exit_app');
   }catch(e){setError(`종료하지 않았습니다. ${messageOf(e)}`);}finally{setExiting(false);}
  };
- return {captureDeviceName,savedRecording,requestedClip,setRequestedClip,records:recordHistory.records,activeRecordId:recordHistory.activeRecordId,recordsLoading:recordHistory.recordsLoading,historyError:recordHistory.historyError,recordSwitchBlocked:recordHistory.recordSwitchBlocked,recordSwitchBlockedReason:recordHistory.recordSwitchBlockedReason,readerSessionKey:recordHistory.activeRecordId,refreshRecords:recordHistory.refreshRecords,newRecord:async()=>{await recordHistory.newRecord();navigate('recording');setNotice('새 기록을 준비했습니다. 입력과 동의를 확인한 뒤 시작하세요.');},openRecord:async(id:string)=>{await recordHistory.openRecord(id);navigate('dictation');setNotice('저장된 기록을 열었습니다. 원음은 다시 연결해 확인할 수 있습니다.');},applyQueueRecovery,setRecoveryBusy:(busy:boolean)=>setMode(busy?'recovering':'idle'),diarization,correction,mode,busy:mode!=='idle',ready,title,setTitle,videoUrl,setVideoUrl,videoEmbedUrl,glossary,setGlossary:applyGlossary,autoGlossary,
+ return {captureDeviceName,savedRecording,requestedClip,setRequestedClip,records:recordHistory.records,activeRecordId:recordHistory.activeRecordId,recordsLoading:recordHistory.recordsLoading,historyError:recordHistory.historyError,recordSwitchBlocked:recordHistory.recordSwitchBlocked,recordSwitchBlockedReason:recordHistory.recordSwitchBlockedReason,readerSessionKey:recordHistory.activeRecordId,refreshRecords:recordHistory.refreshRecords,newRecord:async()=>{await recordHistory.newRecord();navigate('recording');setNotice('새 기록을 준비했습니다. 입력과 동의를 확인한 뒤 시작하세요.');},openRecord:async(id:string)=>{await recordHistory.openRecord(id);navigate('dictation');setNotice('저장된 기록을 열었습니다. 원음은 다시 연결해 확인할 수 있습니다.');},applyQueueRecovery,setRecoveryBusy:(busy:boolean)=>setMode(busy?'recovering':'idle'),diarization,correction,participants,nameParticipant,mergeParticipants,rememberParticipant,listRemembered,forgetRemembered,mode,busy:mode!=='idle',ready,title,setTitle,videoUrl,setVideoUrl,videoEmbedUrl,glossary,setGlossary:applyGlossary,autoGlossary,
   libraryFilter,setLibraryFilter,requestedInput,setRequestedInput,starredRecords,toggleRecordStar,paused,pausePending,togglePause,recordingKind,setRecordingKind,recordingInput:recordingInput.current,devices,microphone,setMicrophone,systemDevice,setSystemDevice,rows,setRows,minutes,setMinutes,models,model,setModel:(value:string)=>{setModel(value);try{window.localStorage.setItem('stream-record.summary-model',value);}catch{}},
   liveSummary,liveSummaryEnabled,setLiveSummaryEnabled,liveSummaryStatus:cumulative.status,liveSummaryRunning:cumulative.running,liveSummaryHistory:liveSummaryDraft.current?.history??[],
   error,setError,notice,setNotice,minutesError,minutesProgress,minutesTiming,savedPath,saving,progress,importProgress,importElapsed,importStarted:importStarted.current!==null,consent,setConsent,follow,setFollow,query,setQuery,page,setPage,editing,setEditing,audioSource,audioElement,playbackEnd,modeRef,playbackIndex,audioPlaying,setAudioPlaying,resumePlayback,pausePlayback,stopPlayback,

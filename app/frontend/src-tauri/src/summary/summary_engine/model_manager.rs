@@ -395,7 +395,14 @@ impl ModelManager {
                 let expected_min = (model_def.size_mb as f64 * 0.9) as u64;
                 let expected_max = (model_def.size_mb as f64 * 1.1) as u64;
 
-                if file_size_mb >= expected_min && file_size_mb <= expected_max {
+                let pinned = metadata.len() == model_def.bytes && verify_pinned_sha256(&file_path, &model_def.sha256).await.is_ok();
+                if file_size_mb >= expected_min && file_size_mb <= expected_max && !pinned {
+                    // A file from another upstream revision (or altered) is replaced by the pinned download.
+                    log::warn!("Model '{}' does not match the pinned SHA-256; downloading the pinned file again", model_name);
+                    if let Err(e) = fs::remove_file(&file_path).await {
+                        log::warn!("Failed to delete unpinned model file: {}", e);
+                    }
+                } else if pinned {
                     log::info!(
                         "Model '{}' already exists and is valid ({} MB), skipping download",
                         model_name,
@@ -743,7 +750,13 @@ impl ModelManager {
         // Small delay to ensure UI receives 100% event
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
 
-        if let Err(e) = self.validate_gguf_file(&file_path).await {
+        let verified = match self.validate_gguf_file(&file_path).await {
+            Ok(()) => verify_pinned_sha256(&file_path, &model_def.sha256).await.and_then(|bytes| {
+                if bytes == model_def.bytes { Ok(bytes) } else { Err(anyhow!("size {} differs from the pinned {} bytes", bytes, model_def.bytes)) }
+            }).map(|_| ()),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = verified {
             log::error!("Downloaded file failed validation: {}", e);
 
             // Clean up invalid file
@@ -784,6 +797,7 @@ impl ModelManager {
 
     /// Validate that a file is a valid GGUF model
     async fn validate_gguf_file(&self, path: &PathBuf) -> Result<()> {
+        // (The pinned SHA-256 is checked separately by verify_pinned_sha256.)
         let mut file = fs::open_file(path).await?;
 
         // Read first 4 bytes to check for GGUF magic number
@@ -861,4 +875,27 @@ impl ModelManager {
     pub fn get_models_directory(&self) -> PathBuf {
         self.models_dir.clone()
     }
+}
+
+/// SHA-256 of a downloaded model compared with the pinned value; returns the file length when it matches.
+async fn verify_pinned_sha256(path: &PathBuf, expected: &str) -> Result<u64> {
+    use sha2::{Digest, Sha256};
+    use tokio::io::AsyncReadExt;
+    let mut file = fs::open_file(path).await?;
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0u8; 1 << 20];
+    let mut total = 0u64;
+    loop {
+        let read = file.read(&mut buffer).await?;
+        if read == 0 {
+            break;
+        }
+        total += read as u64;
+        hash.update(&buffer[..read]);
+    }
+    let actual = format!("{:x}", hash.finalize());
+    if actual != expected {
+        return Err(anyhow!("SHA-256 {} does not match the pinned {}", actual, expected));
+    }
+    Ok(total)
 }

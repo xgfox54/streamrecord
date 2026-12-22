@@ -498,6 +498,19 @@ impl WhisperEngine {
             .as_ref()
             .ok_or_else(|| anyhow!("No model loaded. Please load a model first."))?;
 
+        // A window too quiet to hold speech is not decoded: Whisper invents sentences over a faint noise floor
+        // (JC-LIVE, 2026-11-10). The level also decides whether short courtesy phrases are kept below.
+        let loudest_dbfs = crate::meeting_ko::speech_filter::loudest_frame_dbfs(&audio_data);
+        if crate::meeting_ko::speech_filter::near_silence(&audio_data) {
+            return Ok(TranscriptResult {
+                raw_text: String::new(),
+                text: String::new(),
+                score: TranscriptScore::unavailable("whisper_cpp"),
+                is_partial: false,
+                spans: Vec::new(),
+            });
+        }
+
         // Get adaptive configuration based on hardware
         let hardware_profile = crate::audio::HardwareProfile::detect();
         let adaptive_config = hardware_profile.get_whisper_config();
@@ -632,6 +645,28 @@ impl WhisperEngine {
 
         let mean_token_probability = (token_probability_count > 0)
             .then(|| (token_probability_sum / token_probability_count as f64) as f32);
+
+        // Invented phrases are cut from the displayed text; raw_text keeps the decoder output unchanged.
+        let (display_text, spans) = match crate::meeting_ko::speech_filter::review(&display_text, loudest_dbfs) {
+            crate::meeting_ko::speech_filter::Review::Keep(text) if text == display_text => (text, spans),
+            crate::meeting_ko::speech_filter::Review::Keep(text) => {
+                let spans = spans
+                    .into_iter()
+                    .filter_map(|mut span| {
+                        let kept = crate::meeting_ko::speech_filter::strip_invented(&span.text);
+                        (!kept.is_empty() && !crate::meeting_ko::speech_filter::invented_only(&kept)).then(|| {
+                            span.text = kept;
+                            span
+                        })
+                    })
+                    .collect();
+                (text, spans)
+            }
+            crate::meeting_ko::speech_filter::Review::Drop(reason) => {
+                log::info!("Whisper output not shown as speech ({reason}, {} characters)", display_text.chars().count());
+                (String::new(), Vec::new())
+            }
+        };
 
         Ok(TranscriptResult {
             raw_text,

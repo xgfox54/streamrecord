@@ -10,7 +10,9 @@ if(process.platform==='win32'){
  env.CMAKE_PROJECT_INCLUDE=path.resolve(__dirname,'../../.github/force-portable-ggml.cmake').replaceAll('\\','/');
  env.CXXFLAGS=[env.CXXFLAGS||'','/EHsc','/utf-8'].filter(Boolean).join(' ');
  env.CFLAGS=[env.CFLAGS||'','/utf-8'].filter(Boolean).join(' ');
- env.PATH=path.join(sdk,'Bin')+path.delimiter+(env.PATH||'');
+ // Windows names the variable Path; a second PATH key would replace the search path for the child processes.
+ const pathKey=Object.keys(env).find(key=>key.toUpperCase()==='PATH')||'PATH';
+ env[pathKey]=path.join(sdk,'Bin')+path.delimiter+(env[pathKey]||'');
 }
 const args=[path.resolve(__dirname,'../node_modules/@tauri-apps/cli/tauri.js'),command];
 // The pinned native build script does not watch our CMake patch as an input.

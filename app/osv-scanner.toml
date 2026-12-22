@@ -45,3 +45,13 @@ reason = "Unmaintained-crate notice with no patched standalone release. zvariant
 [[IgnoredVulns]]
 id = "RUSTSEC-2026-0372"
 reason = "Unmaintained-crate notice with no patched standalone release. zvariant_derive is the build-time companion of the Linux-only zvariant stack and is not compiled into the Windows x64 product."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0459"
+effectiveUntil = 2027-03-31
+reason = "Also covers aliases RUSTSEC-2026-0502, GHSA-72w2-rjgg-q729 and CVE-2026-119375. libsqlite3-sys 0.30.1 (bundled SQLite 3.46.0) is pinned by sqlx 0.8.6 (^0.30.1). The SQLite bug needs a crafted database plus a sibling -wal file written by a less trusted party. Stream-Record opens only its own database in the per-user app data folder, and legacy import copies the .db file without its -wal. The fix (libsqlite3-sys >= 0.39, SQLite 3.54) requires the sqlx 0.9 migration planned for the next release."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+reason = "chrono is an unmaintained-crate notice with no fixed version and no known vulnerability. It is used directly and through sqlx, serde_with and tauri-utils, so replacing it requires migrating those dependencies."
+

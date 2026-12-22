@@ -4,6 +4,8 @@ pub mod connections;
 pub mod chatgpt;
 pub mod diarization;
 pub mod diarization_commands;
+pub mod identify;
+pub mod speech_filter;
 pub mod recovery_commands;
 pub mod app_update;
 mod builtin;

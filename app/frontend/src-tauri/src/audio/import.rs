@@ -1052,6 +1052,10 @@ pub async fn start_import_audio_command<R: Runtime>(
     model: Option<String>,
     provider: Option<String>,
 ) -> Result<ImportStarted, String> {
+    // Only files registered by select_and_validate_audio_command (native picker) may be imported.
+    // Without this check any path string from the webview, including UNC shares, is copied and decoded.
+    crate::review_audio::authorized_path(&source_path)?;
+
     // Check if import is already in progress (guard will be acquired in start_import)
     if IMPORT_IN_PROGRESS.load(Ordering::SeqCst) {
         return Err("Import already in progress".to_string());
