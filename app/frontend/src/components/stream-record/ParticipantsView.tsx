@@ -83,7 +83,7 @@ export function ParticipantsView({session:s}:{readonly session:MeetingSession}){
    </div>
    {running&&s.diarization.progress&&<div className={ui.progress} role="status"><span>{speakerProgressText(s.diarization.progress)}</span>{s.diarization.progress.total>1&&<progress max={s.diarization.progress.total} value={s.diarization.progress.done}/>}</div>}
    <p role="status" className={styles.hint}>{s.diarization.status}</p>
-   <p className={styles.hint}>{video?'연결한 파일에 영상이 있으면 각 참여자의 발언 장면에서 말하는 얼굴을 찾습니다. 화면에 여러 사람이 보여도 입 모양이 소리와 맞는 얼굴만 고릅니다.':'얼굴 확인은 영상 파일(MP4·MKV·WebM)을 받아쓴 기록에서 사용할 수 있습니다. 마이크·PC 소리·YouTube 녹음은 목소리로만 나눕니다.'} 모든 분석은 이 PC에서 처리합니다.</p>
+   <p className={styles.hint}>{video?'연결한 파일에 영상이 있으면 각 참여자의 발언 장면에서 말하는 얼굴을 찾습니다. 화면에 여러 사람이 보여도 입 모양이 소리와 맞는 얼굴만 고릅니다.':'얼굴 확인은 영상 파일(MP4·MKV·WebM)을 받아쓴 기록과, YouTube 녹음 중 ‘말하는 얼굴 실시간 확인’을 켠 기록에서 동작합니다. 그 밖의 마이크·PC 소리 녹음은 목소리로만 나눕니다.'} 모든 분석은 이 PC에서 처리합니다.</p>
   </div>
   {!groups.length&&<div className={ui.empty}><Users size={36} aria-hidden="true"/><h3>아직 참여자 분석 결과가 없습니다</h3><p>녹음이나 파일 받아쓰기가 끝나면 원음을 연결하고 ‘참여자 분석’을 누르세요.<br/>8명이 넘는 회의도 목소리별로 나눕니다.</p></div>}
   {main.length>0&&<ul className={ui.cards}>{main.map(group=><ParticipantCard key={group.id} session={s} group={group} text={suggestions.find(item=>item.participant===group.id)} others={groups.filter(other=>other.id!==group.id)} firstRow={firstRows.get(group.id)??null}/>)}</ul>}

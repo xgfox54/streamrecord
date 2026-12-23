@@ -1,5 +1,7 @@
 # 온라인 설치 EXE
 
+v0.9.1부터 앱 안의 업데이트는 GitHub 릴리스의 전체 설치 파일을 직접 받습니다. 이 온라인 설치 EXE와 다운로드 모듈은 폐쇄된 GitLab 주소를 고정하고 있어 새 배포에는 쓰지 않습니다. 아래 내용은 v0.8.1까지의 기록입니다.
+
 `Stream-Record-0.7.9-online-cpu-win10-win11-setup.exe` 하나를 실행하면 GitLab에서 v0.7.9 Vulkan 설치파일을 내려받아 검증한 뒤 자동 설치하고 앱 실행을 요청합니다. 파일 이름의 `online-cpu`는 기존 앱의 업데이트 주소와 호환되는 이름입니다. 기존 녹음·모델·설정은 삭제하지 않습니다. 실행 중인 Stream-Record가 있으면 먼저 종료하도록 안내합니다.
 
 Windows 10/11 64비트와 .NET Framework 4.8을 대상으로 합니다. Windows 10 22H2를 권장합니다. GitLab 서버의 TLS 1.3 연결은 EXE에 포함한 Rustls 다운로드 모듈이 처리하며 Windows SChannel의 TLS 버전에 의존하지 않습니다. Windows 인증서 저장소를 통해 서버 인증서를 검증합니다. Windows 보안·인증서 설정은 변경하지 않습니다. 다운로드 모듈은 C 런타임을 정적 링크하여 별도 Visual C++ 런타임 설치가 필요 없습니다.

@@ -103,7 +103,7 @@ const server=http.createServer((req,res)=>{
   await view.getByRole('button',{name:'원음 연결'}).click();
   await view.getByRole('button',{name:'영상 얼굴까지 확인'}).click();
   await view.getByText(/영상 속 말하는 얼굴 확인 3\/12/).waitFor();checks.push('analysis progress is shown');
-  await view.getByText(/참여자 4명으로 나눴습니다 · 영상 12개 장면에서 얼굴 2명 연결/).waitFor();
+  await view.getByText(/참여자 4명으로 나눴습니다 · 영상 장면 12개에서 말하는 얼굴을 참여자 2명에 연결/).waitFor();
   const run=await page.evaluate(()=>window.__qa.calls.find(c=>c.command==='ko_run_diarization'));assert.equal(run.args.faces,true);
   await view.getByRole('listitem',{name:'송창권 위원 카드'}).waitFor();checks.push('names survive a new analysis');
   for(const width of [375,768]){await page.setViewportSize({width,height:1000});await capture('participants-'+width);await axe('participants-'+width);const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);assert.equal(overflow,false,'no horizontal scroll at '+width);}

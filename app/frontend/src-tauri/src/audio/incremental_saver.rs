@@ -57,6 +57,8 @@ impl IncrementalAudioSaver {
             ));
         }
 
+        // Live face checks read the most recent sound of this recording from memory.
+        crate::meeting_ko::live_faces::begin(&meeting_folder, sample_rate);
         Ok(Self {
             checkpoint_buffer: Vec::new(),
             checkpoint_interval_samples: sample_rate as usize * 30, // 30 seconds
@@ -70,6 +72,7 @@ impl IncrementalAudioSaver {
     /// Add an audio chunk to the buffer
     /// Automatically saves a checkpoint when buffer reaches 30 seconds
     pub async fn add_chunk(&mut self, chunk: AudioChunk) -> Result<()> {
+        crate::meeting_ko::live_faces::push(&chunk.data);
         let audio_data = AudioData {
             data: chunk.data,
             // sample_rate: chunk.sample_rate,
@@ -153,6 +156,7 @@ impl IncrementalAudioSaver {
     /// Returns the final audio path and duration of the samples written to it.
     pub async fn finalize(&mut self) -> Result<FinalizedAudio> {
         info!("Finalizing incremental recording...");
+        crate::meeting_ko::live_faces::finish();
 
         // Save final buffer if not empty
         if !self.checkpoint_buffer.is_empty() {

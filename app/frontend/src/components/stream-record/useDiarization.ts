@@ -75,7 +75,9 @@ export function useDiarization(input:Input){
    const groups=result.voiceGroups;
    if(groups){
     const linked=groups.groups.filter(group=>group.face).length;
-    const faceText=groups.faces?(groups.faces.video?` · 영상 ${groups.faces.clips}개 장면에서 얼굴 ${linked}명 연결`:' · 영상이 없는 파일이라 얼굴은 확인하지 않았습니다'):'';
+    const live=groups.faces?.live??0;
+    const scenes=groups.faces?(groups.faces.video&&live?`녹음 중 확인한 장면 ${live}개와 영상 장면 ${groups.faces.clips-live}개`:live?`녹음 중 확인한 장면 ${live}개`:`영상 장면 ${groups.faces.clips}개`):'';
+    const faceText=groups.faces?(groups.faces.video||live?` · ${scenes}에서 말하는 얼굴을 참여자 ${linked}명에 연결`:' · 영상이 없는 파일이라 얼굴은 확인하지 않았습니다'):'';
     setStatus(`참여자 ${groups.groups.length}명으로 나눴습니다${faceText}. 이름은 ‘참여자’ 탭에서 확인하고 지정하세요.`);
    }else setStatus(`참여자 ${new Set(result.segments.map(item=>item.speaker)).size}명 추정 · 전체 ${result.segments.length}개 음성 구간.${result.voiceGroupsError?` 목소리 비교는 실행하지 못했습니다: ${result.voiceGroupsError}`:''}`);
   }

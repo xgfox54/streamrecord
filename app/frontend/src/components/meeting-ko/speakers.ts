@@ -7,7 +7,7 @@ export const suggestionSchema=z.object({name:z.string().min(1).max(40),role:z.st
 export type RememberedSuggestion=z.infer<typeof suggestionSchema>;
 const groupFaceSchema=z.object({thumbnail,observations:z.number().int().nonnegative(),share:z.number().finite(),talking:z.number().finite(),vector:vector(128)});
 export const voiceGroupSchema=z.object({id:z.number().int().min(1).max(999),seconds:z.number().finite().nonnegative(),turns:z.number().int().nonnegative(),described:z.number().int().nonnegative(),voice:vector(256).nullish(),face:groupFaceSchema.nullish(),suggestions:z.array(suggestionSchema).max(10),sameFaceAs:z.array(z.number().int().min(1).max(999)).max(999)});
-export const faceSummarySchema=z.object({video:z.boolean(),clips:z.number().int().nonnegative(),observed:z.number().int().nonnegative(),people:z.number().int().nonnegative(),elapsedSeconds:z.number().finite()});
+export const faceSummarySchema=z.object({video:z.boolean(),clips:z.number().int().nonnegative(),live:z.number().int().nonnegative().optional(),observed:z.number().int().nonnegative(),people:z.number().int().nonnegative(),elapsedSeconds:z.number().finite()});
 export const voiceGroupsSchema=z.object({method:z.string().min(1).max(80),modelId:z.string().max(120),distance:z.number().finite(),
  turns:z.array(z.object({start:z.number().finite().nonnegative(),end:z.number().finite().positive(),group:z.number().int().min(1).max(999)}).refine(turn=>turn.end>turn.start)).max(200_000),
  groups:z.array(voiceGroupSchema).max(999),faces:faceSummarySchema.nullish()});

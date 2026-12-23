@@ -39,7 +39,10 @@ export function RecordWorkspace({session:s,evidence,onEvidence,onEvidenceShown,f
  useEffect(()=>{if(!revealDictation||isMinutes||isReview||isParticipants||summaryActive)return;setRevealDictation(false);conversation.current?.scrollIntoView({block:'start'});},[revealDictation,isMinutes,isReview,isParticipants,summaryActive]);
  const openDictation=()=>{setSummaryActive(false);s.navigate('dictation');setRevealDictation(true);};
  const openMinutes=()=>{setSummaryActive(false);s.navigate('minutes');setRevealMinutes(true);};
- const openParticipants=()=>{setSummaryActive(false);s.navigate('participants');};
+ // With a YouTube player above, the participants panel starts below the fold; the tab brings it into view.
+ const participantsPanel=useRef<HTMLDivElement>(null);const [revealParticipants,setRevealParticipants]=useState(false);
+ useEffect(()=>{if(!revealParticipants||!isParticipants)return;setRevealParticipants(false);participantsPanel.current?.scrollIntoView({block:'start'});},[revealParticipants,isParticipants]);
+ const openParticipants=()=>{setSummaryActive(false);s.navigate('participants');setRevealParticipants(true);};
  const openSummary=()=>{if(focusMode){onFocusModeChange();setSummaryOpen(true);}if(narrow){setSummaryOpen(true);setSummaryActive(true);setRevealSummary(true);}else if(!focusMode){setSummaryOpen(value=>!value);}};
  const selectInput=(next:RecordInput)=>{setSummaryActive(false);setInput(next);s.setNotice('');if(next==='microphone'||next==='pc')s.setRecordingKind(next);s.navigate(next==='youtube'?'youtube':'dictation');};
  const workspace=useRef<HTMLDivElement>(null);const navigation=useRef<HTMLDivElement>(null);
@@ -62,7 +65,7 @@ export function RecordWorkspace({session:s,evidence,onEvidence,onEvidenceShown,f
     {capturing&&<RecordingStage session={s}/>}
     <div ref={conversation} hidden={isMinutes||isReview||isParticipants} className={layout.conversationSurface}><DictationConversation session={s} compact designed video={input==='youtube'}/></div>
     <div ref={minutes} hidden={!isMinutes} className={`${layout.resultSurface} ${layout.minutesTarget}`}><MinutesView session={s} onEvidence={onEvidence}/></div>
-    {isParticipants&&<div className={layout.resultSurface}><ParticipantsView session={s}/></div>}
+    {isParticipants&&<div ref={participantsPanel} className={layout.resultSurface}><ParticipantsView session={s}/></div>}
     {isReview&&<div className={layout.resultSurface}><button className={layout.backLink} onClick={()=>s.navigate('dictation')}><ArrowLeft size={18} aria-hidden="true"/>받아쓰기로 돌아가기</button><TranscriptView session={s} evidence={evidence} onEvidenceShown={onEvidenceShown}/></div>}
    </div>
    <aside ref={summary} id="record-summary" hidden={!summaryOpen||focusMode||(narrow&&!summaryActive)} className={layout.summaryRail} aria-label="현재 기록 요약"><LiveSummaryPanel session={s} compact/><p className={styles.hint}>‘회의록 정리하기’에서 AI와 내용을 확인한 뒤 정리를 시작합니다.</p></aside>

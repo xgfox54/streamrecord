@@ -5,6 +5,7 @@ pub mod chatgpt;
 pub mod diarization;
 pub mod diarization_commands;
 pub mod identify;
+pub mod live_faces;
 pub mod speech_filter;
 pub mod recovery_commands;
 pub mod app_update;

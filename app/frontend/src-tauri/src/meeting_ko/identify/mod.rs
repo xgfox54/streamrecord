@@ -42,8 +42,8 @@ const MIN_CLEAN_SECONDS: f64 = 1.0;
 const MAX_EMBED_SECONDS: f64 = 20.0;
 const FACE_CLIPS_PER_GROUP: usize = 8;
 const FACE_CLIPS_MAX: usize = 160;
-const FRAME_W: usize = 854;
-const FRAME_H: usize = 480;
+pub const FRAME_W: usize = 854;
+pub const FRAME_H: usize = 480;
 
 pub struct ModelFile {
     pub name: &'static str,
@@ -184,6 +184,8 @@ pub struct GroupSummary {
 pub struct FaceSummary {
     pub video: bool,
     pub clips: usize,
+    /// Talking faces captured from the live player while recording (included in clips).
+    pub live: usize,
     pub observed: usize,
     pub people: usize,
     pub elapsed_seconds: f64,
@@ -600,7 +602,7 @@ fn emit_progress<R: Runtime>(app: &AppHandle<R>, stage: &str, done: usize, total
     let _ = app.emit("ko-speaker-progress", serde_json::json!({ "stage": stage, "done": done, "total": total }));
 }
 
-fn video_filter() -> String {
+pub fn video_filter() -> String {
     format!("fps=25,scale={FRAME_W}:{FRAME_H}:force_original_aspect_ratio=decrease,pad={FRAME_W}:{FRAME_H}:(ow-iw)/2:(oh-ih)/2")
 }
 
@@ -643,7 +645,9 @@ pub async fn identify<R: Runtime>(
     let ffmpeg = crate::audio::ffmpeg::find_ffmpeg_path().ok_or("동봉된 ffmpeg를 찾지 못했습니다.")?;
     let progress_app = app.clone();
     let progress = Arc::new(move |stage: &str, done: usize, total: usize| emit_progress(&progress_app, stage, done, total));
-    let mut groups = identify_core(&directory, &ffmpeg, wav_path, source, segments, faces, cancel, progress).await?;
+    // A recording made with the live face check keeps its talking faces next to its audio file.
+    let live = source.parent().map(super::live_faces::observations).unwrap_or_default();
+    let mut groups = identify_core(&directory, &ffmpeg, wav_path, source, segments, faces, live, cancel, progress).await?;
     suggest(&remembered_people(app), &mut groups.groups);
     Ok(groups)
 }
@@ -657,6 +661,7 @@ pub async fn identify_core(
     source: &Path,
     segments: &[SpeakerSegment],
     faces: bool,
+    live: Vec<(f64, face::FaceTrack)>,
     cancel: &CancellationToken,
     progress: Arc<dyn Fn(&str, usize, usize) + Send + Sync>,
 ) -> Result<VoiceGroups, String> {
@@ -683,11 +688,17 @@ pub async fn identify_core(
     let turns = described;
     let (group_turns, mut summaries) = summarize(&turns, groups);
     let mut face_summary = None;
-    if faces {
+    if faces || !live.is_empty() {
         let started = std::time::Instant::now();
-        let probe = video_frames(ffmpeg, source, 1.0, 0.2).await.unwrap_or_default();
+        let probe = if faces { video_frames(ffmpeg, source, 1.0, 0.2).await.unwrap_or_default() } else { Vec::new() };
         let picks = if probe.is_empty() { Vec::new() } else { face_clip_times(&turns, groups) };
         let mut observations = Vec::new();
+        let live_count = live.len();
+        for (seconds, track) in live {
+            if let Some(turn) = live_turn(&turns, seconds, seconds + 2.0) {
+                observations.push(FaceObservation { turn, track });
+            }
+        }
         for (done, (turn, middle)) in picks.iter().enumerate() {
             if cancel.is_cancelled() {
                 return Err("참여자 구분을 취소했습니다.".into());
@@ -720,13 +731,26 @@ pub async fn identify_core(
         let people = link_faces(&observations, &turns, &mut summaries);
         face_summary = Some(FaceSummary {
             video: !probe.is_empty(),
-            clips: picks.len(),
+            clips: picks.len() + live_count,
+            live: live_count,
             observed: observations.len(),
             people,
             elapsed_seconds: (started.elapsed().as_secs_f64() * 10.0).round() / 10.0,
         });
     }
     Ok(VoiceGroups { method: METHOD, model_id: VOICE_MODEL_ID, distance: VOICE_DISTANCE, turns: group_turns, groups: summaries, faces: face_summary })
+}
+
+/// The grouped turn that overlaps a live clip the most (at least half of the clip).
+fn live_turn(turns: &[Turn], start: f64, end: f64) -> Option<usize> {
+    turns
+        .iter()
+        .enumerate()
+        .filter(|(_, turn)| turn.group.is_some())
+        .map(|(i, turn)| (i, (turn.end.min(end) - turn.start.max(start)).max(0.0)))
+        .filter(|&(_, overlap)| overlap >= (end - start) / 2.0)
+        .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        .map(|(i, _)| i)
 }
 
 #[cfg(test)]
@@ -778,7 +802,7 @@ mod tests {
         let diarized = super::super::diarization::run(&request, &CancellationToken::new()).await.unwrap();
         let diarized_at = started.elapsed().as_secs_f64();
         let progress: Arc<dyn Fn(&str, usize, usize) + Send + Sync> = Arc::new(|_, _, _| {});
-        let groups = identify_core(&models, &ffmpeg, &wav, &video, &diarized.segments, true, &CancellationToken::new(), progress).await.unwrap();
+    let groups = identify_core(&models, &ffmpeg, &wav, &video, &diarized.segments, true, Vec::new(), &CancellationToken::new(), progress).await.unwrap();
         crate::review_paths::fs::write(root.join("identify-result.json"), serde_json::to_vec_pretty(&groups).unwrap()).unwrap();
         let faces = groups.faces.clone().unwrap();
         println!(

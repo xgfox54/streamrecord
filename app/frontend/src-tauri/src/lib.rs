@@ -619,6 +619,7 @@ pub fn run() {
             meeting_ko::identify::ko_list_remembered_speakers,
             meeting_ko::identify::ko_remember_speaker,
             meeting_ko::identify::ko_forget_speaker,
+            meeting_ko::live_faces::ko_live_face_check,
             meeting_ko::connections::ko_list_connections,
             meeting_ko::connections::ko_save_connection,
             meeting_ko::connections::ko_remove_connection,

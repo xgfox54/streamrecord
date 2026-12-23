@@ -47,3 +47,13 @@
 @media(max-width:1199px) { .sources { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:759px) { .toolbar { padding:var(--sr-space-3); } .sources label { flex-wrap:wrap; gap:var(--sr-space-1); } .sources label > span { flex-basis:100%; } .essentials { grid-template-columns:minmax(0,1fr); gap:var(--sr-space-3); } .captureArea { flex-direction:column; align-items:stretch; } .capture { justify-content:flex-end; } .videoLink { flex-wrap:wrap; } .videoLink label { flex-basis:100%; } .videoLink button { margin-left:auto; } }
 @media(forced-colors:active) { .sources label[data-selected=true] { outline:var(--sr-selected-width) solid Highlight; } }
+
+/* Live talking-face check under the YouTube player (v0.9.1). */
+.liveFaces { display:flex; flex-direction:column; gap:var(--sr-space-2); padding-block:var(--sr-space-2); border-bottom:var(--sr-border-width) solid var(--sr-border-subtle); }
+.liveFacesToggle { display:inline-flex; align-items:center; gap:var(--sr-space-1); font-size:var(--sr-type-helper); font-weight:600; }
+.liveFace { display:flex; align-items:center; gap:var(--sr-space-2); }
+.liveFace img { width:48px; height:48px; border-radius:50%; object-fit:cover; border:2px solid var(--sr-brand-blue, #0173bc); }
+.liveFace p { display:flex; flex-direction:column; margin:0; font-size:var(--sr-type-helper); }
+.liveFacesStatus, .liveFacesHint { margin:0; font-size:var(--sr-type-helper); }
+.liveFacesHint { color:var(--sr-text-subtle); }
+

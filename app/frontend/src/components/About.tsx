@@ -22,7 +22,7 @@ export function About() {
 
     const handleContactClick = async () => {
         try {
-            await invoke('open_external_url', { url: 'https://gitlab.aigov.go.kr/memory365/streamrecord' });
+            await invoke('open_external_url', { url: 'https://github.com/xgfox54/streamrecord' });
         } catch (error) {
             console.error('Failed to open link:', error);
         }

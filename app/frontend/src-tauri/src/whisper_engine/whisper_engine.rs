@@ -520,8 +520,18 @@ impl WhisperEngine {
             beam_size: adaptive_config.beam_size as i32,
             patience: 1.0,
         });
-        if let Some(cancellation) = cancellation {
-            params.set_abort_callback_safe(move || cancellation.is_cancelled());
+        // whisper-rs 0.13.2 set_abort_callback_safe boxes the closure as Box<dyn FnMut> but its trampoline reads the
+        // pointer as the concrete closure type. The decoder then read invalid memory and, in the v0.9 build, never
+        // returned. The callback below reads the token it is given; the token outlives state.full() below.
+        unsafe extern "C" fn abort_when_cancelled(data: *mut std::ffi::c_void) -> bool {
+            (*(data as *const CancellationToken)).is_cancelled()
+        }
+        let abort_token = cancellation.map(Box::new);
+        if let Some(token) = abort_token.as_ref() {
+            unsafe {
+                params.set_abort_callback(Some(abort_when_cancelled));
+                params.set_abort_callback_user_data(token.as_ref() as *const CancellationToken as *mut std::ffi::c_void);
+            }
         }
 
         // Configure with adaptive settings
@@ -595,6 +605,7 @@ impl WhisperEngine {
             (num_segments, state)
             // Suppressor dropped here, stderr restored
         };
+        drop(abort_token);
         let input_samples = audio_data.len() as u64;
         let mut raw_text = String::new();
         let mut display_text = String::new();
@@ -1407,6 +1418,35 @@ mod tests {
     use tokio::net::TcpListener;
     use tokio::sync::oneshot;
     use tokio::time::{timeout, Duration};
+
+    /// The live queue passes a cancellation token, which installs whisper's abort callback.
+    #[tokio::test]
+    #[ignore = "requires local model and STREAM_RECORD_PROMPT_FIXTURE mono 16k f32 PCM"]
+    async fn stream_record_cancellable_decode_finishes() {
+        let model_dir = PathBuf::from(std::env::var("STREAM_RECORD_PROMPT_MODELS").unwrap());
+        let bytes = crate::review_paths::fs::read(std::env::var("STREAM_RECORD_PROMPT_FIXTURE").unwrap()).unwrap();
+        let samples: Vec<f32> = bytes.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+        let engine = WhisperEngine::new_with_models_dir(Some(model_dir)).unwrap();
+        engine.discover_models().await.unwrap();
+        engine.load_model("small-q5_1").await.unwrap();
+        let started = std::time::Instant::now();
+        let decode = engine.transcribe_audio_with_prompt_cancellable(samples, Some("ko".into()), None, Some(CancellationToken::new()));
+        let result = tokio::time::timeout(std::time::Duration::from_secs(60), decode).await.expect("decode with an abort callback finished").unwrap();
+        println!("CANCELLABLE seconds={:.2} text={}", started.elapsed().as_secs_f64(), result.text);
+        let cancelled = CancellationToken::new();
+        cancelled.cancel();
+        let samples: Vec<f32> = bytes.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+        let started = std::time::Instant::now();
+        let aborted = tokio::time::timeout(
+            std::time::Duration::from_secs(60),
+            engine.transcribe_audio_with_prompt_cancellable(samples, Some("ko".into()), None, Some(cancelled)),
+        )
+        .await
+        .expect("an aborted decode returns");
+        println!("CANCELLED seconds={:.2} ok={} text={:?}", started.elapsed().as_secs_f64(), aborted.is_ok(), aborted.as_ref().map(|r| r.text.clone()).unwrap_or_default());
+        assert!(aborted.map(|r| r.text.is_empty()).unwrap_or(true), "a cancelled decode must not return text");
+        engine.unload_model().await;
+    }
 
     #[tokio::test]
     #[ignore = "requires local model and STREAM_RECORD_PROMPT_FIXTURE mono 16k f32 PCM"]
